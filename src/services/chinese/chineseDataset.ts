@@ -6,6 +6,7 @@ export {
   HSK1_WORDS,
   HSK2_WORDS,
   HSK3_WORDS,
+  HSK4_WORDS,
   buildToneFillers,
   FULL_HSK_DATASET,
 } from './dataset';

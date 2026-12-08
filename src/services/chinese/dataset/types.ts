@@ -31,7 +31,7 @@ export type ExampleSeed = [hanzi: string, pinyin: string, meaning: string];
  */
 export function w(
   id: string,
-  hskLevel: 1 | 2 | 3,
+  hskLevel: 1 | 2 | 3 | 4,
   hanzi: string,
   pinyin: string,
   meanings: string[],

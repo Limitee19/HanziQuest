@@ -11,10 +11,16 @@ import {
   BookOpenCheck,
   CheckCircle2,
   Ear,
+  FastForward,
   Flame,
   Gamepad2,
   Lightbulb,
+  Moon,
+  Mountain,
+  Pause,
+  Play,
   RotateCcw,
+  ShieldAlert,
   Sparkles,
   Target,
   Volume2,
@@ -22,6 +28,7 @@ import {
   Feather,
   Compass,
   BookOpen,
+  Zap,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -39,19 +46,31 @@ import {
   ProgramSummary,
   SessionItem,
   answer,
+  completeHealingRestDay,
   completeSession,
   getDailyPlan,
   getProgramSummary,
   introduceWord,
   startProgram,
+  toggleHealingDay,
   updateDailyTarget,
 } from '@/services/chinese/program/programService';
+import {
+  TryoutAttempt,
+  TryoutLevel,
+  getBestTryoutByLevel,
+  loadTryoutHistory,
+} from '@/services/chinese/tryout/tryoutService';
+import { FastTrackPlacementModal } from './FastTrackPlacementModal';
+import { HolidaySprintCard } from './HolidaySprintCard';
 
 type Screen = 'loading' | 'onboarding' | 'ready' | 'session' | 'done';
 
 interface Props {
   /** Deep-link ke tab Arena (dengan pool kata yang sedang due). */
   onOpenArena: (gameId: 'memory' | 'timeattack', poolWordIds: string[]) => void;
+  /** Deep-link ke tab Simulasi HSK dengan level terpilih. */
+  onOpenTryout?: (level: TryoutLevel) => void;
 }
 
 // ── Pilihan target onboarding ───────────────────────────────────────────
@@ -60,7 +79,8 @@ const TARGET_OPTIONS = [
   { value: 5, label: 'Santai', desc: '5 kata/hari', icon: <Feather className="w-5 h-5 text-emerald-600" />, minutes: '±5 mnt' },
   { value: 10, label: 'Normal', desc: '10 kata/hari', icon: <Compass className="w-5 h-5 text-blue-600" />, minutes: '±10 mnt' },
   { value: 15, label: 'Serius', desc: '15 kata/hari', icon: <BookOpen className="w-5 h-5 text-purple-600" />, minutes: '±15 mnt' },
-  { value: 20, label: 'Intens', desc: '20 kata/hari', icon: <Flame className="w-5 h-5 text-rose-600" />, minutes: '±20 mnt' },
+  { value: 18, label: 'Sprint', desc: '18 kata/hari', icon: <Zap className="w-5 h-5 text-amber-600" />, minutes: '±20 mnt' },
+  { value: 20, label: 'Intens', desc: '20 kata/hari', icon: <Flame className="w-5 h-5 text-rose-600" />, minutes: '±25 mnt' },
 ];
 
 const STAGE_LABELS: Record<string, string> = {
@@ -73,18 +93,39 @@ const STAGE_LABELS: Record<string, string> = {
 
 // ── Komponen utama ──────────────────────────────────────────────────────
 
-export function ProgramHarianView({ onOpenArena }: Props) {
+export function ProgramHarianView({ onOpenArena, onOpenTryout }: Props) {
   const [screen, setScreen] = useState<Screen>('loading');
   const [summary, setSummary] = useState<ProgramSummary | null>(null);
   const [plan, setPlan] = useState<DailyPlan | null>(null);
-  const [chosenTarget, setChosenTarget] = useState(10);
-  const [doneStats, setDoneStats] = useState({ correct: 0, total: 0, seconds: 0, newCount: 0 });
+  const [chosenTarget, setChosenTarget] = useState(15);
+  const [doneStats, setDoneStats] = useState({
+    correct: 0,
+    total: 0,
+    seconds: 0,
+    newCount: 0,
+    wasHealing: false,
+  });
   const [targetSaving, setTargetSaving] = useState(false);
+  const [healingSaving, setHealingSaving] = useState(false);
+  const [isFastTrackOpen, setIsFastTrackOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [bestTryouts, setBestTryouts] = useState<Record<TryoutLevel, TryoutAttempt | null>>({
+    2: null,
+    3: null,
+  });
   const sessionStartRef = useRef(Date.now());
 
+  const showNotice = useCallback((msg: string) => {
+    setNotice(msg);
+    setTimeout(() => {
+      setNotice((prev) => (prev === msg ? null : prev));
+    }, 6000);
+  }, []);
+
   const refresh = useCallback(async () => {
-    const s = await getProgramSummary();
+    const [s, tryoutHist] = await Promise.all([getProgramSummary(), loadTryoutHistory()]);
     setSummary(s);
+    setBestTryouts(getBestTryoutByLevel(tryoutHist));
     setScreen(s.started ? 'ready' : 'onboarding');
   }, []);
 
@@ -106,15 +147,39 @@ export function ProgramHarianView({ onOpenArena }: Props) {
     []
   );
 
-  const startSession = async () => {
+  const handleToggleHealing = useCallback(async () => {
+    setHealingSaving(true);
+    try {
+      const active = await toggleHealingDay();
+      await refresh();
+      showNotice(
+        active
+          ? 'Mode Hari Healing aktif: 0 kata baru, Review-Only maks 25 kartu (±15 mnt), streak aman!'
+          : 'Mode Hari Healing dimatikan — kembali ke jadwal normal.'
+      );
+    } finally {
+      setHealingSaving(false);
+    }
+  }, [refresh, showNotice]);
+
+  const startSession = async (opts?: { ignoreSnowball?: boolean }) => {
     sessionStartRef.current = Date.now();
-    const p = await getDailyPlan();
+    const p = await getDailyPlan(undefined, opts);
     setPlan(p);
     setScreen('session');
   };
 
+  const handleHealingCheckIn = async () => {
+    await completeHealingRestDay();
+    setDoneStats({ correct: 0, total: 0, seconds: 0, newCount: 0, wasHealing: true });
+    const s = await getProgramSummary();
+    setSummary(s);
+    setScreen('done');
+  };
+
   const finishSession = async (correct: number, total: number, newCount: number) => {
     const seconds = plan ? Math.round((Date.now() - sessionStartRef.current) / 1000) : 0;
+    const wasHealing = Boolean(plan?.isHealingDay);
     if (plan) {
       await completeSession({
         introduced: newCount,
@@ -124,7 +189,7 @@ export function ProgramHarianView({ onOpenArena }: Props) {
         durationSeconds: seconds,
       });
     }
-    setDoneStats({ correct, total, seconds, newCount });
+    setDoneStats({ correct, total, seconds, newCount, wasHealing });
     const s = await getProgramSummary();
     setSummary(s);
     setScreen('done');
@@ -138,15 +203,27 @@ export function ProgramHarianView({ onOpenArena }: Props) {
 
   if (screen === 'onboarding' && summary) {
     return (
-      <OnboardingView
-        target={chosenTarget}
-        onTarget={setChosenTarget}
-        totalWords={summary.totalCurriculum}
-        onStart={async () => {
-          await startProgram(chosenTarget);
-          await refresh();
-        }}
-      />
+      <>
+        <OnboardingView
+          target={chosenTarget}
+          onTarget={setChosenTarget}
+          totalWords={summary.totalCurriculum}
+          onOpenFastTrack={() => setIsFastTrackOpen(true)}
+          onStart={async () => {
+            await startProgram(chosenTarget);
+            await refresh();
+          }}
+        />
+        <FastTrackPlacementModal
+          isOpen={isFastTrackOpen}
+          onClose={() => setIsFastTrackOpen(false)}
+          levelProgress={summary.levelProgress}
+          onApplied={async (msg) => {
+            await refresh();
+            showNotice(msg);
+          }}
+        />
+      </>
     );
   }
 
@@ -189,10 +266,33 @@ export function ProgramHarianView({ onOpenArena }: Props) {
           Program Harian
         </h3>
         <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto leading-relaxed">
-          Kurikulum terpandu {summary.target} kata baru/hari dengan pengulangan bertangga:
+          Kurikulum terpandu HSK 1–4 ({summary.target} kata baru/hari) dengan pengulangan bertangga:
           kenalan → kenali → ingat → kuasai → produksi.
         </p>
       </div>
+
+      {/* Notice toast */}
+      {notice && (
+        <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-medium flex items-center justify-between gap-2">
+          <span>{notice}</span>
+          <button
+            onClick={() => setNotice(null)}
+            className="text-[11px] font-bold hover:underline shrink-0 cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+
+      {/* Holiday Sprint Tracker 38 Hari + Toggle Hari Healing */}
+      <HolidaySprintCard
+        summary={summary}
+        bestTryouts={bestTryouts}
+        healingSaving={healingSaving}
+        onToggleHealing={handleToggleHealing}
+        onOpenFastTrack={() => setIsFastTrackOpen(true)}
+        onOpenTryout={onOpenTryout}
+      />
 
       {/* Kartu streak Dan progres */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -205,15 +305,35 @@ export function ProgramHarianView({ onOpenArena }: Props) {
       {/* Pengaturan target harian — bisa diubah kapan saja */}
       <TargetSettings target={summary.target} onChangeTarget={handleTargetChange} saving={targetSaving} />
 
-      {/* Peringatan utang ulasan (hari bolong) */}
-      {summary.debtCount > 0 && (
+      {/* Rem Snowball Otomatis (> 120 kartu jatuh tempo) */}
+      {summary.snowballActive && !summary.isHealingToday && (
+        <div className="p-4 rounded-2xl border border-rose-300/70 dark:border-rose-800 bg-rose-50/80 dark:bg-rose-950/30 text-xs space-y-2">
+          <p className="font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
+            <ShieldAlert className="w-4 h-4 shrink-0" /> Rem Snowball Aktif ({summary.dueCount} kartu review &gt; {summary.snowballThreshold})
+          </p>
+          <p className="text-rose-700/85 dark:text-rose-300/85 leading-relaxed">
+            Beban review hari ini terdiri dari <strong>{summary.dueTodayOnly} jatuh tempo hari ini</strong> +{' '}
+            <strong>{summary.debtCount} utang hari sebelumnya</strong>. Untuk mencegah <em>review avalanche</em>,
+            kata baru otomatis dibatasi menjadi <strong>0 kata hari ini</strong> sampai tumpukan review turun.
+          </p>
+          <button
+            onClick={() => startSession({ ignoreSnowball: true })}
+            className="text-[11px] font-bold text-rose-700 dark:text-rose-300 underline hover:opacity-80 cursor-pointer"
+          >
+            Tetap mulai dengan kata baru hari ini (override sadar) →
+          </button>
+        </div>
+      )}
+
+      {/* Peringatan utang ulasan ringan (saat belum memicu Rem Snowball) */}
+      {summary.debtCount > 0 && !summary.snowballActive && (
         <div className="p-3.5 rounded-2xl border border-amber-300/60 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-xs space-y-1">
           <p className="font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
-            <Lightbulb className="w-3.5 h-3.5" /> Utang ulasan: {summary.debtCount} kata
+            <Lightbulb className="w-3.5 h-3.5" /> Utang ulasan: {summary.debtCount} kata (total due: {summary.dueCount}/{summary.snowballThreshold})
           </p>
           <p className="text-amber-700/80 dark:text-amber-300/80 leading-relaxed">
-            Ada kata yang melewati jadwalnya. Semua tetap muncul sampai dibayar — pertimbangkan
-            menurunkan target kata baru sementara agar sesi tidak kepanjangan.
+            Ada kata yang melewati jadwalnya. Semua tetap muncul sampai dibayar — Rem Snowball otomatis
+            aktif jika total review melewati {summary.snowballThreshold} kartu.
           </p>
         </div>
       )}
@@ -223,16 +343,55 @@ export function ProgramHarianView({ onOpenArena }: Props) {
         <CardContent className="p-5 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Sesi hari ini</p>
+              <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                {summary.isHealingToday
+                  ? 'Sesi Hari Healing (Review-Only)'
+                  : summary.snowballActive
+                    ? 'Sesi Pelunasan Review (0 Kata Baru)'
+                    : 'Sesi hari ini'}
+              </p>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Kata baru + ulasan yang jatuh tempo, ±5–15 menit.
+                {summary.isHealingToday
+                  ? summary.dueCount > 0
+                    ? `Maks ${Math.min(summary.dueCount, summary.holidaySprint.healingMaxReviews)} kartu review prioritas (±15 menit), 0 kata baru.`
+                    : 'Tidak ada review jatuh tempo hari ini — cukup konfirmasi agar streak tetap aman!'
+                  : summary.snowballActive
+                    ? `Fokus melunasi ${summary.dueCount} kartu review jatuh tempo tanpa menambah beban kata baru.`
+                    : `Target ${summary.target} kata baru + ${summary.dueCount} ulasan jatuh tempo.`}
               </p>
             </div>
-            <span className="text-2xl">📚</span>
+            <span className="text-2xl">{summary.isHealingToday ? '🏔️' : '📚'}</span>
           </div>
-          <Button onClick={startSession} className="w-full justify-center">
-            <Sparkles className="w-4 h-4 mr-1.5" /> Mulai Sesi Hari Ini
-          </Button>
+
+          {summary.isHealingToday && summary.dueCount === 0 ? (
+            <Button
+              onClick={handleHealingCheckIn}
+              className="w-full justify-center bg-teal-600 hover:bg-teal-700 text-white"
+            >
+              <Mountain className="w-4 h-4 mr-1.5" /> Tandai Hari Healing Selesai (Jaga Streak)
+            </Button>
+          ) : (
+            <Button
+              onClick={() => startSession()}
+              className={`w-full justify-center ${
+                summary.isHealingToday ? 'bg-teal-600 hover:bg-teal-700 text-white' : ''
+              }`}
+            >
+              {summary.isHealingToday ? (
+                <>
+                  <Mountain className="w-4 h-4 mr-1.5" /> Mulai Review Ringan Healing (±15 mnt)
+                </>
+              ) : summary.snowballActive ? (
+                <>
+                  <ShieldAlert className="w-4 h-4 mr-1.5" /> Lunasi Review Hari Ini (0 Kata Baru)
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4 mr-1.5" /> Mulai Sesi Hari Ini
+                </>
+              )}
+            </Button>
+          )}
         </CardContent>
       </Card>
 
@@ -259,6 +418,16 @@ export function ProgramHarianView({ onOpenArena }: Props) {
           </div>
         </CardContent>
       </Card>
+
+      <FastTrackPlacementModal
+        isOpen={isFastTrackOpen}
+        onClose={() => setIsFastTrackOpen(false)}
+        levelProgress={summary.levelProgress}
+        onApplied={async (msg) => {
+          await refresh();
+          showNotice(msg);
+        }}
+      />
     </div>
   );
 }
@@ -305,7 +474,7 @@ function TargetSettings({
             Bisa diubah kapan saja — progres, streak, dan jadwal ulangan yang sudah ada tidak terganggu.
           </p>
         </div>
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-5 gap-2">
           {TARGET_OPTIONS.map((o) => {
             const active = target === o.value;
             return (
@@ -337,11 +506,13 @@ function OnboardingView({
   target,
   onTarget,
   totalWords,
+  onOpenFastTrack,
   onStart,
 }: {
   target: number;
   onTarget: (n: number) => void;
   totalWords: number;
+  onOpenFastTrack: () => void;
   onStart: () => void;
 }) {
   return (
@@ -354,12 +525,27 @@ function OnboardingView({
           Mulai Program Harian
         </h3>
         <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto leading-relaxed">
-          Kurikulum HSK 1–3 terurut pedagogis — mulai dari bertahan hidup. Setiap kata naik
-          tangga: D+1, D+3, D+7, D+14, D+30 dengan bentuk latihan yang berubah.
+          Kurikulum HSK 1–4 terurut pedagogis — mulai dari bertahan hidup hingga pintu masuk HSK 4.
+          Setiap kata naik tangga: D+1, D+3, D+7, D+14, D+30 dengan bentuk latihan yang berubah.
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      {/* Pintasan Fast-Track untuk pengguna yang sudah lulus HSK 1–2 */}
+      <div className="p-3.5 rounded-2xl border border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/70 dark:bg-emerald-950/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
+            Sudah menguasai HSK 1 atau HSK 2?
+          </p>
+          <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80 mt-0.5">
+            Gunakan Fast-Track & Quick Triage untuk melompati kata yang sudah dikuasai dan langsung masuk HSK 3.
+          </p>
+        </div>
+        <Button onClick={onOpenFastTrack} variant="outline" size="sm" className="shrink-0 justify-center">
+          <FastForward className="w-3.5 h-3.5 mr-1.5 text-emerald-600" /> Fast-Track HSK 1–2
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {TARGET_OPTIONS.map((o) => (
           <button
             key={o.value}
@@ -376,14 +562,14 @@ function OnboardingView({
             <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{o.label}</div>
             <div className="text-xs text-zinc-500 dark:text-zinc-400">{o.desc}</div>
             <div className="mt-1 text-[10px] font-bold text-[#C0392B] dark:text-rose-400">
-              ±{o.minutes} per sesi
+              {o.minutes} per sesi
             </div>
           </button>
         ))}
       </div>
 
       <p className="text-center text-[11px] text-zinc-400">
-        Total kurikulum: {totalWords} kata HSK 1–3. Target bisa diubah kapan saja.
+        Total kurikulum: {totalWords} kata HSK 1–4. Target bisa diubah kapan saja.
       </p>
 
       <Button onClick={onStart} className="w-full justify-center">
@@ -496,7 +682,7 @@ function SessionView({
 /** Pool distraktor kuis — dimuat sekali per modul. */
 let QUIZ_POOL: GameWord[] | null = null;
 function loadQuizPool(): GameWord[] {
-  if (!QUIZ_POOL) QUIZ_POOL = getUniqueMeaningPool([1, 2, 3]);
+  if (!QUIZ_POOL) QUIZ_POOL = getUniqueMeaningPool([1, 2, 3, 4]);
   return QUIZ_POOL;
 }
 
@@ -851,27 +1037,68 @@ function ProductionExercise({
   );
 }
 
-// ── Selesai ─────────────────────────────────────────────────────────────
+// ── Selesai + Jeda Hening 5–10 Menit (Konsolidasi Memori) ───────────────
 
 function DoneView({
   stats,
   summary,
   onBack,
 }: {
-  stats: { correct: number; total: number; seconds: number; newCount: number };
+  stats: { correct: number; total: number; seconds: number; newCount: number; wasHealing: boolean };
   summary: ProgramSummary | null;
   onBack: () => void;
 }) {
   const accuracy = stats.total > 0 ? Math.round((stats.correct / stats.total) * 100) : 100;
   const m = Math.floor(stats.seconds / 60);
   const s = stats.seconds % 60;
+
+  // Timer Jeda Hening 5–10 menit (default 5 menit = 300 detik)
+  const [restMinutes, setRestMinutes] = useState<5 | 10>(5);
+  const [remainingSec, setRemainingSec] = useState(5 * 60);
+  const [restRunning, setRestRunning] = useState(false);
+  const [restFinished, setRestFinished] = useState(false);
+
+  const isLateNight = useMemo(() => {
+    const now = new Date();
+    return now.getHours() > 22 || (now.getHours() === 22 && now.getMinutes() >= 30);
+  }, []);
+
+  useEffect(() => {
+    if (!restRunning) return;
+    const timer = window.setInterval(() => {
+      setRemainingSec((prev) => {
+        if (prev <= 1) {
+          setRestRunning(false);
+          setRestFinished(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [restRunning]);
+
+  const selectPreset = (mins: 5 | 10) => {
+    setRestMinutes(mins);
+    setRemainingSec(mins * 60);
+    setRestRunning(false);
+    setRestFinished(false);
+  };
+
+  const rm = Math.floor(remainingSec / 60);
+  const rs = remainingSec % 60;
+
   return (
     <div className="max-w-md mx-auto space-y-4">
       <div className="text-center space-y-2 py-4">
-        <div className="text-5xl">🏆</div>
-        <h3 className="font-display text-xl font-bold text-zinc-900 dark:text-zinc-100">Sesi Selesai!</h3>
+        <div className="text-5xl">{stats.wasHealing ? '🏔️' : '🏆'}</div>
+        <h3 className="font-display text-xl font-bold text-zinc-900 dark:text-zinc-100">
+          {stats.wasHealing ? 'Sesi Healing Selesai!' : 'Sesi Selesai!'}
+        </h3>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Kata baru hari ini dijadwalkan ulang besok (D+1) — sampai jumpa lagi!
+          {stats.wasHealing
+            ? 'Review ringan tuntas dan streak tetap aman — selamat menikmati waktu healing!'
+            : 'Kata baru hari ini dijadwalkan ulang besok (D+1) — sampai jumpa lagi!'}
         </p>
       </div>
 
@@ -896,9 +1123,85 @@ function DoneView({
 
       {stats.newCount > 0 && (
         <p className="text-center text-xs text-zinc-500 dark:text-zinc-400">
-          +{stats.newCount} kata baru diperkenalkan • {stats.total - stats.newCount} ulasan selesai
+          +{stats.newCount} kata baru diperkenalkan • {Math.max(0, stats.total - stats.newCount)} ulasan selesai
         </p>
       )}
+
+      {/* Post-Session 5–10 Minute Quiet Rest Prompt */}
+      <Card className="bg-indigo-50/60 dark:bg-indigo-950/25 border-indigo-200/80 dark:border-indigo-900/70 shadow-xs">
+        <CardContent className="p-4 space-y-3">
+          <div className="flex items-start gap-2.5">
+            <div className="p-2 rounded-xl bg-indigo-100 dark:bg-indigo-900/60 text-indigo-600 dark:text-indigo-300 shrink-0">
+              <Moon className="w-4 h-4" />
+            </div>
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                Jeda Hening Konsolidasi Memori (5–10 mnt)
+              </p>
+              <p className="text-[11px] text-indigo-800/80 dark:text-indigo-300/80 leading-relaxed">
+                Letakkan HP sejenak dan hindari langsung membuka Reels/TikTok/Shorts agar hippocampus
+                mengunci memori baru tanpa <em>retroactive interference</em>.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <div className="flex items-center gap-1.5">
+              {([5, 10] as const).map((mins) => (
+                <button
+                  key={mins}
+                  onClick={() => selectPreset(mins)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                    restMinutes === mins
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-white dark:bg-zinc-900 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+                  }`}
+                >
+                  {mins} mnt
+                </button>
+              ))}
+            </div>
+
+            <div className="font-mono text-lg font-black text-indigo-900 dark:text-indigo-100 tabular-nums">
+              {String(rm).padStart(2, '0')}:{String(rs).padStart(2, '0')}
+            </div>
+
+            <div className="flex items-center gap-1">
+              <Button
+                size="sm"
+                onClick={() => {
+                  if (remainingSec === 0) setRemainingSec(restMinutes * 60);
+                  setRestFinished(false);
+                  setRestRunning((r) => !r);
+                }}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-3"
+              >
+                {restRunning ? (
+                  <>
+                    <Pause className="w-3.5 h-3.5 mr-1" /> Jeda
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5 mr-1" /> {remainingSec < restMinutes * 60 && remainingSec > 0 ? 'Lanjut' : 'Mulai'}
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+
+          {restFinished && (
+            <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 text-center pt-1">
+              ✓ Jeda hening selesai — memori baru sudah lebih stabil!
+            </p>
+          )}
+
+          {isLateNight && (
+            <p className="text-[10px] text-indigo-700/80 dark:text-indigo-300/80 border-t border-indigo-200/60 dark:border-indigo-900 pt-2">
+              🌙 Sudah mendekati jam tidur (cutoff 23:30) — tidur 7 jam adalah tombol "Save" memori terbaik.
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
       <Button onClick={onBack} className="w-full justify-center">
         Kembali ke Dasbor

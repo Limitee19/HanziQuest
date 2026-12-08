@@ -8,7 +8,7 @@
 // per level lalu FREQUENCY_RANK (kata frekuensi tinggi lebih dulu),
 // sisanya urut id agar deterministik.
 // ====================================================================
-import { FULL_HSK_DATASET } from '@/services/chinese/chineseDataset';
+import { ChineseWord, FULL_HSK_DATASET } from '@/services/chinese/chineseDataset';
 
 // ── Tipe ────────────────────────────────────────────────────────────────
 
@@ -115,30 +115,31 @@ const FREQUENCY_INDEX = new Map(FREQUENCY_RANK.map((h, i) => [h, i]));
 let orderCache: CurriculumEntry[] | null = null;
 
 /**
- * Urutan belajar penuh HSK 1–3. Hasil di-cache (dataset statis) sehingga
+ * Urutan belajar penuh HSK 1–4. Hasil di-cache (dataset statis) sehingga
  * aman dipanggil tiap render/plan tanpa sort ulang.
  */
 export function getCurriculumOrder(): CurriculumEntry[] {
   if (orderCache) return orderCache;
 
   const candidates = FULL_HSK_DATASET.filter(
-    (w) => w.hskLevel >= 1 && w.hskLevel <= 3 && w.hanzi && w.pinyin
+    (w) => w.hskLevel >= 1 && w.hskLevel <= 4 && w.hanzi && w.pinyin
   );
 
   const sorted = [...candidates].sort((a, b) => {
-    // Level naik dulu (HSK 1 → 2 → 3).
+    // Level naik dulu (HSK 1 → 2 → 3 → 4).
     if (a.hskLevel !== b.hskLevel) return a.hskLevel - b.hskLevel;
     if (a.hskLevel === 1) {
       const ra = hsk1Rank(a);
       const rb = hsk1Rank(b);
       if (ra !== rb) return ra - rb;
-    } else {
+    } else if (a.hskLevel === 2 || a.hskLevel === 3) {
       const fa = FREQUENCY_INDEX.get(a.hanzi);
       const fb = FREQUENCY_INDEX.get(b.hanzi);
       if (fa !== undefined && fb !== undefined && fa !== fb) return fa - fb;
       if (fa !== undefined) return -1;
       if (fb !== undefined) return 1;
     }
+    // Untuk HSK 4 (h4_001..h4_200), urutan id sudah disusun berdasarkan frekuensi tertinggi.
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
 
@@ -149,4 +150,45 @@ export function getCurriculumOrder(): CurriculumEntry[] {
 /** Kata dataset berdasarkan id — dipakai mesin program untuk render kartu. */
 export function getCurriculumWord(wordId: string) {
   return FULL_HSK_DATASET.find((w) => w.id === wordId) || null;
+}
+
+/** Daftar kata kurikulum untuk satu level HSK tertentu, sudah terurut sesuai kurikulum. */
+export function getCurriculumByLevel(level: 1 | 2 | 3 | 4): ChineseWord[] {
+  const byId = new Map(FULL_HSK_DATASET.map((w) => [w.id, w]));
+  const out: ChineseWord[] = [];
+  for (const entry of getCurriculumOrder()) {
+    const word = byId.get(entry.wordId);
+    if (word && word.hskLevel === level) out.push(word);
+  }
+  return out;
+}
+
+const TONE_MARK_RE = /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/i;
+const PINYIN_VOWEL_GROUP_RE = /[aāáǎàeēéěèiīíǐìoōóǒòuūúǔùüǖǘǚǜ]+/gi;
+
+export type WeakSpotTag = 'measure' | 'neutral_tone';
+
+/**
+ * Deteksi otomatis kategori titik lemah (sesuai profil Blueprint Bagian 1):
+ * - 'measure': kata bantu bilangan (量词)
+ * - 'neutral_tone': kata yang mengandung suku kata nada netral (轻声), mis. 喜欢 (xǐhuan), 地方 (dìfang)
+ */
+export function getWeakSpotTags(word: ChineseWord): WeakSpotTag[] {
+  const tags: WeakSpotTag[] = [];
+  const pos = (word.partOfSpeech || '').toLowerCase();
+  if (pos.includes('kata bantu')) {
+    tags.push('measure');
+  }
+
+  // Deteksi nada netral: tone === 5 atau jumlah tanda nada < jumlah karakter hanzi pada kata ≥ 2 huruf
+  const hanziLen = [...word.hanzi].filter((c) => /[\u4e00-\u9fff]/.test(c)).length;
+  const vowelGroups = word.pinyin.match(PINYIN_VOWEL_GROUP_RE) || [];
+  const hasToneLessSyllable =
+    word.tone === 5 ||
+    (hanziLen >= 2 && vowelGroups.some((g) => !TONE_MARK_RE.test(g)));
+  if (hasToneLessSyllable) {
+    tags.push('neutral_tone');
+  }
+
+  return tags;
 }

@@ -14,6 +14,7 @@ import {
   Headphones,
   Gamepad2,
   Target,
+  GraduationCap,
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -24,6 +25,8 @@ import { RadicalExplorerView } from './radicals/RadicalExplorerView';
 import { PassiveListeningView } from './passive/PassiveListeningView';
 import { GamesHubView } from './games/GamesHubView';
 import { ProgramHarianView } from './program/ProgramHarianView';
+import { MiniTryoutView } from './tryout/MiniTryoutView';
+import type { TryoutLevel } from '@/services/chinese/tryout/tryoutService';
 import { RadicalMasteryCard } from './radicals/RadicalMasteryCard';
 import { AnkiImportModal } from './decks/AnkiImportModal';
 import { FlashcardStudySession } from './decks/FlashcardStudySession';
@@ -41,7 +44,8 @@ import {
 
 export function ChineseLearningPage() {
   const [, setLangTick] = useState(0);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'program' | 'decks' | 'learned' | 'radicals' | 'passive' | 'games'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'program' | 'tryout' | 'decks' | 'learned' | 'radicals' | 'passive' | 'games'>('dashboard');
+  const [tryoutPresetLevel, setTryoutPresetLevel] = useState<TryoutLevel>(2);
 
   // Deep-link dari Program Harian ke Arena (dengan pool kata due).
   const [arenaRequest, setArenaRequest] = useState<{
@@ -211,6 +215,18 @@ export function ChineseLearningPage() {
         >
           <Target className="w-3.5 h-3.5" />
           Program Harian
+        </button>
+
+        <button
+          onClick={() => setActiveTab('tryout')}
+          className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 border ${
+            activeTab === 'tryout'
+              ? 'bg-[#E11D48] text-white border-[#BE123C] shadow-sm'
+              : 'text-zinc-700 dark:text-zinc-300 bg-white dark:bg-[#151E32] border-zinc-200 dark:border-[#24324E] hover:bg-zinc-50 dark:hover:bg-[#1C2742]'
+          }`}
+        >
+          <GraduationCap className="w-3.5 h-3.5" />
+          Simulasi HSK
         </button>
 
         <button
@@ -546,6 +562,18 @@ export function ChineseLearningPage() {
             setArenaRequest({ game, poolWordIds, nonce: Date.now() });
             setActiveTab('games');
           }}
+          onOpenTryout={(lvl) => {
+            setTryoutPresetLevel(lvl);
+            setActiveTab('tryout');
+          }}
+        />
+      )}
+
+      {/* 1c. SIMULASI MINI-TRYOUT HSK TAB */}
+      {activeTab === 'tryout' && (
+        <MiniTryoutView
+          initialLevel={tryoutPresetLevel}
+          onOpenProgram={() => setActiveTab('program')}
         />
       )}
 

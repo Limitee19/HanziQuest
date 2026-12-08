@@ -50,7 +50,7 @@ const MEANING_BLACKLIST = /^[([（]/;
  * Kumpulan kata layak-main: arti Indonesia nyata (bukan keterangan
  * gramatikal seperti "(partikel)") dan tidak mengandung karakter aneh.
  */
-export function getGamePool(levels: number[] = [1, 2, 3]): GameWord[] {
+export function getGamePool(levels: number[] = [1, 2, 3, 4]): GameWord[] {
   const levelSet = new Set(levels);
   const out: GameWord[] = [];
   const seenHanzi = new Set<string>();
@@ -76,7 +76,7 @@ export function getGamePool(levels: number[] = [1, 2, 3]): GameWord[] {
 }
 
 /** Pool unik per-arti — penting untuk opsi ganda (distraktor harus beda arti). */
-export function getUniqueMeaningPool(levels: number[] = [1, 2, 3]): GameWord[] {
+export function getUniqueMeaningPool(levels: number[] = [1, 2, 3, 4]): GameWord[] {
   const seen = new Set<string>();
   return getGamePool(levels).filter((w) => {
     const key = w.meaning.toLowerCase();

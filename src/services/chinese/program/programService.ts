@@ -18,10 +18,11 @@ import { executeSql, selectSql } from '@/db/client';
 import type { ChineseWord } from '@/services/chinese/chineseDataset';
 import type { GameSentence } from '@/services/chinese/games/gameService';
 import { tokenizeSentence } from '@/services/chinese/games/gameService';
-import { getCurriculumOrder, getCurriculumWord } from './curriculumOrder';
+import { getCurriculumByLevel, getCurriculumOrder, getCurriculumWord } from './curriculumOrder';
 import { getActiveUserId } from '@/services/auth/classAuthService';
 import { rawIdFromScopedRowId, scopedPrefKey, scopedRowId } from '@/services/auth/accountScope';
 import { supabase } from '@/services/sync/supabaseClient';
+import { recordStudyActivity } from '@/services/study/streakService';
 
 // ── Tipe ────────────────────────────────────────────────────────────────
 
@@ -40,11 +41,30 @@ export interface ProgramProgress {
   last_reviewed_at: string | null;
 }
 
+export interface HolidaySprintSettings {
+  enabled: boolean;
+  startDate: string; // YYYY-MM-DD (default '2026-12-11')
+  endDate: string; // YYYY-MM-DD (default '2027-01-18')
+  snowballThreshold: number; // default 120
+  healingMaxReviews: number; // default 25 (±15 menit)
+  healingDates: string[]; // YYYY-MM-DD yang ditandai Hari Healing
+}
+
 export interface ProgramSettings {
   daily_new_target: number;
   program_started_on: string | null;
   streak_days: number;
   last_completed_on: string | null;
+  holiday_sprint?: HolidaySprintSettings;
+}
+
+export interface LevelProgressItem {
+  level: 1 | 2 | 3 | 4;
+  total: number;
+  introduced: number;
+  graduated: number;
+  active: number;
+  remaining: number;
 }
 
 export type QuizMode = 'meaning' | 'reverse' | 'listen';
@@ -64,19 +84,32 @@ export interface DailyPlan {
   reviewCount: number;
   /** Ulasan yang melewati tanggalnya (hari bolong) — "utang ulasan". */
   debtCount: number;
+  isHealingDay: boolean;
+  snowballActive: boolean;
+  snowballOverridden: boolean;
+  totalDueBeforeCap: number;
+  effectiveNewQuota: number;
 }
 
 export interface ProgramSummary {
   started: boolean;
   target: number;
   streakDays: number;
+  /** Total review yang harus dikerjakan hari ini (dueTodayOnly + debtCount). */
   dueCount: number;
+  /** Review yang tepat jatuh tempo hari ini (tanpa utang hari sebelumnya). */
+  dueTodayOnly: number;
   newDoneTotal: number;
   masteredCount: number;
   debtCount: number;
   totalCurriculum: number;
   /** Prediksi beban ulasan 7 hari ke depan (indeks 0 = hari ini). */
   forecast: { date: string; count: number }[];
+  snowballThreshold: number;
+  snowballActive: boolean;
+  isHealingToday: boolean;
+  holidaySprint: HolidaySprintSettings;
+  levelProgress: LevelProgressItem[];
 }
 
 export interface SessionResult {
@@ -124,12 +157,41 @@ function stageDown(stage: ProgramStage): ProgramStage {
 
 // ── Settings (per-akun: localStorage + snapshot cloud student_quest_meta) ──
 
+export const DEFAULT_HOLIDAY_SPRINT: HolidaySprintSettings = {
+  enabled: true,
+  startDate: '2026-12-11',
+  endDate: '2027-01-18',
+  snowballThreshold: 120,
+  healingMaxReviews: 25,
+  healingDates: [],
+};
+
 const DEFAULT_SETTINGS: ProgramSettings = {
-  daily_new_target: 10,
+  daily_new_target: 15,
   program_started_on: null,
   streak_days: 0,
   last_completed_on: null,
+  holiday_sprint: { ...DEFAULT_HOLIDAY_SPRINT },
 };
+
+function normalizeHolidaySprint(raw?: Partial<HolidaySprintSettings> | null): HolidaySprintSettings {
+  return {
+    enabled: raw?.enabled ?? DEFAULT_HOLIDAY_SPRINT.enabled,
+    startDate: raw?.startDate || DEFAULT_HOLIDAY_SPRINT.startDate,
+    endDate: raw?.endDate || DEFAULT_HOLIDAY_SPRINT.endDate,
+    snowballThreshold:
+      typeof raw?.snowballThreshold === 'number' && raw.snowballThreshold > 0
+        ? raw.snowballThreshold
+        : DEFAULT_HOLIDAY_SPRINT.snowballThreshold,
+    healingMaxReviews:
+      typeof raw?.healingMaxReviews === 'number' && raw.healingMaxReviews > 0
+        ? raw.healingMaxReviews
+        : DEFAULT_HOLIDAY_SPRINT.healingMaxReviews,
+    healingDates: Array.isArray(raw?.healingDates)
+      ? Array.from(new Set(raw.healingDates.filter((d): d is string => typeof d === 'string')))
+      : [],
+  };
+}
 
 const SETTINGS_LOCAL_BASE = 'omnilife_program_settings';
 const SETTINGS_CLOUD_SNAPSHOT_KEY = '__program_settings';
@@ -188,12 +250,13 @@ export async function loadSettings(): Promise<ProgramSettings> {
         .eq('user_id', userId)
         .maybeSingle();
       const snap = data?.mnemonic_notes?.[SETTINGS_CLOUD_SNAPSHOT_KEY];
-      if (snap?.program_started_on) {
+      if (snap?.program_started_on || snap?.holiday_sprint) {
         settings = {
-          daily_new_target: snap.daily_new_target ?? 10,
+          daily_new_target: snap.daily_new_target ?? 15,
           program_started_on: snap.program_started_on ?? null,
           streak_days: snap.streak_days ?? 0,
           last_completed_on: snap.last_completed_on ?? null,
+          holiday_sprint: normalizeHolidaySprint(snap.holiday_sprint),
         };
       }
     } catch {}
@@ -217,7 +280,12 @@ export async function loadSettings(): Promise<ProgramSettings> {
     } catch {}
   }
 
-  if (!settings) return { ...DEFAULT_SETTINGS };
+  if (!settings) return { ...DEFAULT_SETTINGS, holiday_sprint: { ...DEFAULT_HOLIDAY_SPRINT } };
+
+  settings = {
+    ...settings,
+    holiday_sprint: normalizeHolidaySprint(settings.holiday_sprint),
+  };
 
   // Adopt: simpan sebagai milik akun aktif agar tidak dibaca ulang tiap kali
   if (settings.program_started_on || settings.streak_days > 0 || settings.last_completed_on) {
@@ -233,7 +301,7 @@ export async function startProgram(dailyNewTarget: number): Promise<void> {
   const next: ProgramSettings = {
     ...settings,
     daily_new_target: dailyNewTarget,
-    program_started_on: todayISO(),
+    program_started_on: settings.program_started_on || todayISO(),
   };
   await persistSettings(userId, next);
   void Promise.resolve(pushProgramSnapshotToCloud(userId, next)).catch(() => {});
@@ -244,6 +312,32 @@ export async function updateDailyTarget(dailyNewTarget: number): Promise<void> {
   const settings = await loadSettings();
   const next: ProgramSettings = { ...settings, daily_new_target: dailyNewTarget };
   await persistSettings(userId, next);
+}
+
+/** Ubah konfigurasi Sprint Liburan 38 Hari / ambang Rem Snowball / batas review Healing. */
+export async function updateHolidaySprintSettings(
+  patch: Partial<HolidaySprintSettings>
+): Promise<HolidaySprintSettings> {
+  const userId = getActiveUserId();
+  const settings = await loadSettings();
+  const nextSprint = normalizeHolidaySprint({ ...settings.holiday_sprint, ...patch });
+  await persistSettings(userId, { ...settings, holiday_sprint: nextSprint });
+  return nextSprint;
+}
+
+/** Toggle Hari Healing / Ndaki untuk tanggal tertentu (default hari ini). */
+export async function toggleHealingDay(date?: string): Promise<boolean> {
+  const day = date || todayISO();
+  const userId = getActiveUserId();
+  const settings = await loadSettings();
+  const sprint = normalizeHolidaySprint(settings.holiday_sprint);
+  const exists = sprint.healingDates.includes(day);
+  const nextDates = exists
+    ? sprint.healingDates.filter((d) => d !== day)
+    : [...sprint.healingDates, day].slice(-60); // simpan 60 tanggal terakhir
+  const nextSprint: HolidaySprintSettings = { ...sprint, healingDates: nextDates };
+  await persistSettings(userId, { ...settings, holiday_sprint: nextSprint });
+  return !exists;
 }
 
 // ── Progress rows (per-akun: row id `${uid}::${wordId}`) ────────────────
@@ -290,6 +384,158 @@ async function insertProgress(wordId: string, orderIndex: number, today: string)
   );
 }
 
+/** Peta progres kata mentah (wordId → ProgramProgress) untuk UI Fast-Track / Triage. */
+export async function getProgressByWordId(): Promise<Record<string, ProgramProgress>> {
+  const rows = await loadAllProgress();
+  const map: Record<string, ProgramProgress> = {};
+  for (const r of rows) map[r.id] = r;
+  return map;
+}
+
+/**
+ * Fast-Track: tandai seluruh kata dalam satu level HSK sebagai dikuasai (graduated).
+ * Bila `preserveActiveWeak` = true, kata yang sudah aktif berstatus belum lulus tidak ditimpa.
+ */
+export async function markLevelGraduated(
+  level: 1 | 2 | 3,
+  opts?: { preserveActiveWeak?: boolean }
+): Promise<{ updated: number }> {
+  const settings = await loadSettings();
+  if (!settings.program_started_on) {
+    await startProgram(settings.daily_new_target || 15);
+  }
+
+  const userId = getActiveUserId();
+  const today = todayISO();
+  const now = new Date().toISOString();
+  const orderMap = new Map(getCurriculumOrder().map((e) => [e.wordId, e.orderIndex]));
+  const existing = opts?.preserveActiveWeak ? await getProgressByWordId() : {};
+  const words = getCurriculumByLevel(level);
+
+  let updated = 0;
+  for (const word of words) {
+    const prev = existing[word.id];
+    if (opts?.preserveActiveWeak && prev && prev.due_date !== GRADUATED_DUE) {
+      continue;
+    }
+    await executeSql(
+      `INSERT OR REPLACE INTO chinese_program_progress
+       (id, user_id, word_id, order_index, stage, interval_days, due_date, streak, lapses, introduced_on, last_reviewed_at, source, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'production', 9999, ?, 5, 0, ?, ?, 'program', ?, ?);`,
+      [
+        scopedRowId(word.id),
+        userId,
+        word.id,
+        orderMap.get(word.id) ?? 0,
+        GRADUATED_DUE,
+        prev?.introduced_on || today,
+        now,
+        now,
+        now,
+      ]
+    );
+    updated++;
+  }
+  return { updated };
+}
+
+/**
+ * Quick Triage satu level HSK:
+ * - `knownWordIds` → langsung graduated (dilompati).
+ * - `weakWordIds` → dijadwalkan ulang hari ini di stage 'recognition' agar langsung ditambal.
+ */
+export async function applyQuickTriage(
+  level: 1 | 2,
+  knownWordIds: string[],
+  weakWordIds: string[],
+  date?: string
+): Promise<{ graduated: number; queuedWeak: number }> {
+  const settings = await loadSettings();
+  if (!settings.program_started_on) {
+    await startProgram(settings.daily_new_target || 15);
+  }
+
+  const day = date || todayISO();
+  const now = new Date().toISOString();
+  const userId = getActiveUserId();
+  const levelIds = new Set(getCurriculumByLevel(level).map((w) => w.id));
+  const orderMap = new Map(getCurriculumOrder().map((e) => [e.wordId, e.orderIndex]));
+  const existing = await getProgressByWordId();
+
+  const weakSet = new Set(weakWordIds.filter((id) => levelIds.has(id)));
+  const knownFiltered = knownWordIds.filter((id) => levelIds.has(id) && !weakSet.has(id));
+
+  let graduated = 0;
+  for (const wordId of knownFiltered) {
+    const prev = existing[wordId];
+    await executeSql(
+      `INSERT OR REPLACE INTO chinese_program_progress
+       (id, user_id, word_id, order_index, stage, interval_days, due_date, streak, lapses, introduced_on, last_reviewed_at, source, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'production', 9999, ?, ?, ?, ?, ?, 'program', ?, ?);`,
+      [
+        scopedRowId(wordId),
+        userId,
+        wordId,
+        orderMap.get(wordId) ?? 0,
+        GRADUATED_DUE,
+        Math.max(5, prev?.streak ?? 0),
+        prev?.lapses ?? 0,
+        prev?.introduced_on || day,
+        now,
+        now,
+        now,
+      ]
+    );
+    graduated++;
+  }
+
+  const queuedWeak = await queueWeakWords(Array.from(weakSet), day);
+  return { graduated, queuedWeak };
+}
+
+/**
+ * Masukkan sekumpulan kata lemah (dari Quick Triage atau hasil Mini-Tryout)
+ * ke antrean review hari ini pada stage 'recognition' agar segera dilatih ulang.
+ */
+export async function queueWeakWords(wordIds: string[], date?: string): Promise<number> {
+  if (wordIds.length === 0) return 0;
+  const settings = await loadSettings();
+  if (!settings.program_started_on) {
+    await startProgram(settings.daily_new_target || 15);
+  }
+
+  const day = date || todayISO();
+  const now = new Date().toISOString();
+  const userId = getActiveUserId();
+  const orderMap = new Map(getCurriculumOrder().map((e) => [e.wordId, e.orderIndex]));
+  const existing = await getProgressByWordId();
+  const uniqueIds = Array.from(new Set(wordIds)).filter((id) => orderMap.has(id));
+
+  let queued = 0;
+  for (const wordId of uniqueIds) {
+    const prev = existing[wordId];
+    await executeSql(
+      `INSERT OR REPLACE INTO chinese_program_progress
+       (id, user_id, word_id, order_index, stage, interval_days, due_date, streak, lapses, introduced_on, last_reviewed_at, source, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'recognition', 1, ?, 0, ?, ?, ?, 'program', ?, ?);`,
+      [
+        scopedRowId(wordId),
+        userId,
+        wordId,
+        orderMap.get(wordId) ?? 0,
+        day,
+        Math.max(1, prev?.lapses ?? 0),
+        prev?.introduced_on || day,
+        prev?.last_reviewed_at || null,
+        now,
+        now,
+      ]
+    );
+    queued++;
+  }
+  return queued;
+}
+
 // ── Rencana harian ──────────────────────────────────────────────────────
 
 /** Pilih bentuk latihan sesuai stage — makin tinggi tangga, makin produktif. */
@@ -312,10 +558,21 @@ function makeReviewItem(progressId: string, word: ChineseWord, stage: ProgramSta
  * Susun rencana sesi untuk `date` (default hari ini):
  * kartu pengenalan dulu, lalu campuran latihan (kata baru hari ini +
  * semua ulasan yang jatuh tempo, termasuk utang hari bolong).
+ *
+ * Hormati juga:
+ * - Mode Hari Healing: 0 kata baru, ulasan dibatasi maks `healingMaxReviews` (±15 mnt).
+ * - Rem Snowball otomatis: jika total review jatuh tempo > threshold (120),
+ *   kata baru = 0 kecuali `opts.ignoreSnowball` = true.
  */
-export async function getDailyPlan(date?: string): Promise<DailyPlan> {
+export async function getDailyPlan(
+  date?: string,
+  opts?: { ignoreSnowball?: boolean }
+): Promise<DailyPlan> {
   const day = date || todayISO();
   const settings = await loadSettings();
+  const sprint = normalizeHolidaySprint(settings.holiday_sprint);
+  const isHealingDay = sprint.healingDates.includes(day);
+
   const empty: DailyPlan = {
     date: day,
     started: Boolean(settings.program_started_on),
@@ -323,26 +580,51 @@ export async function getDailyPlan(date?: string): Promise<DailyPlan> {
     newCount: 0,
     reviewCount: 0,
     debtCount: 0,
+    isHealingDay,
+    snowballActive: false,
+    snowballOverridden: false,
+    totalDueBeforeCap: 0,
+    effectiveNewQuota: 0,
   };
   if (!settings.program_started_on) return empty;
 
   const [progress, curriculum] = await Promise.all([loadAllProgress(), Promise.resolve(getCurriculumOrder())]);
   const progressById = new Map(progress.map((p) => [p.id, p]));
-  const introducedToday = progress.filter((p) => p.introduced_on === day);
-  const newQuota = Math.max(0, settings.daily_new_target - introducedToday.length);
+  const introducedToday = progress.filter((p) => p.introduced_on === day && p.due_date !== GRADUATED_DUE);
+
+  // Ulasan: semua kata yang due_date ≤ hari ini (termasuk utang hari bolong).
+  // Stage 'new' tetap disertakan — kata yang kuis pertamanya salah pun harus
+  // muncul lagi besok (jangan sampai hilang dari radar).
+  const allDueRows = progress.filter(
+    (p) => p.due_date <= day && p.due_date !== GRADUATED_DUE
+  );
+  const debtCount = allDueRows.filter((p) => p.due_date < day).length;
+  const totalDueBeforeCap = allDueRows.length;
+  const snowballActive = totalDueBeforeCap > sprint.snowballThreshold;
+  const snowballOverridden = Boolean(snowballActive && opts?.ignoreSnowball && !isHealingDay);
+
+  let newQuota = Math.max(0, settings.daily_new_target - introducedToday.length);
+  if (isHealingDay) {
+    newQuota = 0;
+  } else if (snowballActive && !opts?.ignoreSnowball) {
+    newQuota = 0;
+  }
 
   // Kata baru berikutnya dari kurikulum (yang belum punya progress).
   const newEntries = curriculum
     .filter((e) => !progressById.has(e.wordId))
     .slice(0, newQuota);
 
-  // Ulasan: semua kata yang due_date ≤ hari ini (termasuk utang hari bolong).
-  // Stage 'new' tetap disertakan — kata yang kuis pertamanya salah pun harus
-  // muncul lagi besok (jangan sampai hilang dari radar).
-  const dueRows = progress.filter(
-    (p) => p.due_date <= day && p.due_date !== GRADUATED_DUE
-  );
-  const debtCount = dueRows.filter((p) => p.due_date < day).length;
+  // Pada Hari Healing, prioritaskan utang terlama + lapses tertinggi, lalu batasi ±15 menit.
+  let selectedDueRows = allDueRows;
+  if (isHealingDay && allDueRows.length > sprint.healingMaxReviews) {
+    selectedDueRows = [...allDueRows]
+      .sort((a, b) => {
+        if (a.due_date !== b.due_date) return a.due_date < b.due_date ? -1 : 1;
+        return b.lapses - a.lapses;
+      })
+      .slice(0, sprint.healingMaxReviews);
+  }
 
   const items: SessionItem[] = [];
 
@@ -360,7 +642,7 @@ export async function getDailyPlan(date?: string): Promise<DailyPlan> {
 
   // 3) Campuran ulasan yang jatuh tempo (acak agar tidak monoton).
   const reviewItems: SessionItem[] = [];
-  for (const p of dueRows) {
+  for (const p of selectedDueRows) {
     const word = getCurriculumWord(p.id);
     if (word) reviewItems.push(makeReviewItem(p.id, word, p.stage));
   }
@@ -375,8 +657,13 @@ export async function getDailyPlan(date?: string): Promise<DailyPlan> {
     started: true,
     items,
     newCount: newEntries.length,
-    reviewCount: dueRows.length,
+    reviewCount: selectedDueRows.length,
     debtCount,
+    isHealingDay,
+    snowballActive,
+    snowballOverridden,
+    totalDueBeforeCap,
+    effectiveNewQuota: newQuota,
   };
 }
 
@@ -487,6 +774,7 @@ export async function completeSession(result: SessionResult, date?: string): Pro
 
   // Streak program: naik bila kemarin juga selesai, reset bila bolong.
   const settings = await loadSettings();
+  void recordStudyActivity().catch(() => {});
   if (settings.last_completed_on === day) return; // sesi kedua di hari sama — streak tetap
   const yesterday = addDaysISO(day, -1);
   const nextStreak = settings.last_completed_on === yesterday ? settings.streak_days + 1 : 1;
@@ -495,6 +783,17 @@ export async function completeSession(result: SessionResult, date?: string): Pro
     streak_days: nextStreak,
     last_completed_on: day,
   });
+}
+
+/**
+ * Konfirmasi Hari Healing selesai bila tidak ada kartu jatuh tempo hari ini,
+ * agar streak Program Harian dan streak global tetap terjaga.
+ */
+export async function completeHealingRestDay(date?: string): Promise<void> {
+  await completeSession(
+    { introduced: 0, reviewed: 0, correct: 0, total: 0, durationSeconds: 0 },
+    date
+  );
 }
 
 // ── Ringkasan program ───────────────────────────────────────────────────
@@ -507,13 +806,38 @@ export async function getProgramSummary(date?: string): Promise<ProgramSummary> 
     Promise.resolve(getCurriculumOrder()),
   ]);
 
+  const sprint = normalizeHolidaySprint(settings.holiday_sprint);
   const active = progress.filter((p) => p.due_date !== GRADUATED_DUE);
   const dueRows = active.filter((p) => p.due_date <= day);
   const debtCount = dueRows.filter((p) => p.due_date < day).length;
+  const dueTodayOnly = dueRows.length - debtCount;
+  const progressById = new Map(progress.map((p) => [p.id, p]));
 
   const forecast = Array.from({ length: 7 }, (_, i) => {
     const d = addDaysISO(day, i);
     return { date: d, count: active.filter((p) => p.due_date === d).length };
+  });
+
+  const levelProgress: LevelProgressItem[] = ([1, 2, 3, 4] as const).map((level) => {
+    const words = getCurriculumByLevel(level);
+    let introduced = 0;
+    let graduated = 0;
+    let activeCount = 0;
+    for (const w of words) {
+      const p = progressById.get(w.id);
+      if (!p) continue;
+      introduced++;
+      if (p.due_date === GRADUATED_DUE) graduated++;
+      else activeCount++;
+    }
+    return {
+      level,
+      total: words.length,
+      introduced,
+      graduated,
+      active: activeCount,
+      remaining: Math.max(0, words.length - introduced),
+    };
   });
 
   return {
@@ -521,10 +845,16 @@ export async function getProgramSummary(date?: string): Promise<ProgramSummary> 
     target: settings.daily_new_target,
     streakDays: settings.streak_days,
     dueCount: dueRows.length,
+    dueTodayOnly,
     newDoneTotal: progress.length,
     masteredCount: progress.filter((p) => p.due_date === GRADUATED_DUE).length,
     debtCount,
     totalCurriculum: curriculum.length,
     forecast,
+    snowballThreshold: sprint.snowballThreshold,
+    snowballActive: dueRows.length > sprint.snowballThreshold,
+    isHealingToday: sprint.healingDates.includes(day),
+    holidaySprint: sprint,
+    levelProgress,
   };
 }
