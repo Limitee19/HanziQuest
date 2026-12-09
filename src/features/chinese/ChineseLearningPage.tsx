@@ -42,7 +42,11 @@ import {
   migrateLocalDataToSupabase,
 } from '@/services/sync/syncService';
 
-export function ChineseLearningPage() {
+interface ChineseLearningPageProps {
+  onOpenVocabWord?: (hanzi: string) => void;
+}
+
+export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProps = {}) {
   const [, setLangTick] = useState(0);
   const [activeTab, setActiveTab] = useState<'dashboard' | 'program' | 'tryout' | 'decks' | 'learned' | 'radicals' | 'passive' | 'games'>('dashboard');
   const [tryoutPresetLevel, setTryoutPresetLevel] = useState<TryoutLevel>(2);
@@ -566,6 +570,7 @@ export function ChineseLearningPage() {
             setTryoutPresetLevel(lvl);
             setActiveTab('tryout');
           }}
+          onOpenVocabWord={onOpenVocabWord}
         />
       )}
 

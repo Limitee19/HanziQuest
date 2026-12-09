@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  ArrowUpRight,
   Blocks,
   CalendarDays,
   CheckCircle2,
@@ -40,6 +41,7 @@ import {
 
 interface Props {
   onQueueChanged?: (notice: string) => Promise<void> | void;
+  onOpenVocabWord?: (hanzi: string) => void;
 }
 
 const STAGE_LABELS: Record<string, string> = {
@@ -62,7 +64,7 @@ function formatDayNum(iso: string): string {
   return iso.slice(8, 10);
 }
 
-export function ProgramHistoryView({ onQueueChanged }: Props) {
+export function ProgramHistoryView({ onQueueChanged, onOpenVocabWord }: Props) {
   const [data, setData] = useState<ProgramTransparencyData | null>(null);
   const [loading, setLoading] = useState(true);
   const [subTab, setSubTab] = useState<'daily' | 'fasttrack'>('daily');
@@ -304,6 +306,7 @@ export function ProgramHistoryView({ onQueueChanged }: Props) {
                         }
                         queuing={queuingId === entry.word.id}
                         onRequeue={() => handleRequeueWord(entry)}
+                        onOpenVocab={onOpenVocabWord ? () => onOpenVocabWord(entry.word.hanzi) : undefined}
                       />
                     ))}
                   </div>
@@ -372,6 +375,7 @@ export function ProgramHistoryView({ onQueueChanged }: Props) {
                     }
                     queuing={queuingId === entry.word.id}
                     onRequeue={() => handleRequeueWord(entry)}
+                    onOpenVocab={onOpenVocabWord ? () => onOpenVocabWord(entry.word.hanzi) : undefined}
                     isFastTrackList
                   />
                 ))}
@@ -446,6 +450,7 @@ function WordLogRow({
   onToggleExpand,
   queuing,
   onRequeue,
+  onOpenVocab,
   isFastTrackList,
 }: {
   entry: TrackedWordEntry;
@@ -453,6 +458,7 @@ function WordLogRow({
   onToggleExpand: () => void;
   queuing: boolean;
   onRequeue: () => void;
+  onOpenVocab?: () => void;
   isFastTrackList?: boolean;
 }) {
   const { word, progress } = entry;
@@ -460,11 +466,19 @@ function WordLogRow({
   const perChar = useMemo(() => (expanded ? getPerCharPinyin(word) : []), [expanded, word]);
 
   return (
-    <div className="rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-950/30 p-3 space-y-2">
+    <div className="rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-950/30 p-3 space-y-2 transition hover:border-zinc-300 dark:hover:border-zinc-700">
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
+        <button
+          type="button"
+          onClick={onOpenVocab}
+          disabled={!onOpenVocab}
+          title={onOpenVocab ? `Buka "${word.hanzi}" di tab Kosakata` : undefined}
+          className={`min-w-0 flex-1 text-left group ${onOpenVocab ? 'cursor-pointer' : 'cursor-default'}`}
+        >
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-lg font-bold text-zinc-900 dark:text-zinc-100">{word.hanzi}</span>
+            <span className="text-lg font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-[#C0392B] dark:group-hover:text-rose-400 transition-colors">
+              {word.hanzi}
+            </span>
             <span className="text-xs font-semibold text-blue-600 dark:text-blue-400">{word.pinyin}</span>
             <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
               HSK {word.hskLevel}
@@ -482,6 +496,9 @@ function WordLogRow({
                   : 'Lulus'
                 : STAGE_LABELS[progress.stage] || progress.stage}
             </span>
+            {onOpenVocab && (
+              <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 opacity-0 group-hover:opacity-100 group-hover:text-[#C0392B] dark:group-hover:text-rose-400 transition" />
+            )}
           </div>
           <p className="text-xs text-zinc-700 dark:text-zinc-300 mt-0.5">{word.meanings.join(', ')}</p>
           {!isFastTrackList && (
@@ -490,7 +507,7 @@ function WordLogRow({
               {progress.lapses > 0 ? ` · Pernah salah ${progress.lapses}×` : ''}
             </p>
           )}
-        </div>
+        </button>
 
         <div className="flex items-center gap-1 shrink-0">
           <button

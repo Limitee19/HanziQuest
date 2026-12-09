@@ -13,6 +13,9 @@ import { course } from '@/data/course';
 import type { CourseWord } from '@/data/course.types';
 import { meaningOf } from '@/data/course.types';
 import { StrokeOrderViewer } from '@/features/chinese/StrokeOrderViewer';
+import { FULL_HSK_DATASET } from '@/services/chinese/chineseDataset';
+import { getHanziBreakdown } from '@/services/chinese/radicals/hanziBreakdown';
+import { findRadicalsForHanzi } from '@/services/chinese/radicals/radicalMap';
 import { speakHanzi, clickTick } from '@/lib/fx';
 import { usePrefs } from '@/lib/prefs';
 
@@ -105,9 +108,16 @@ function scoreWord(w: CourseWord, rawQuery: string): number {
 interface VocabularyVaultPageProps {
   initialQuery?: string;
   initialWordId?: string;
+  initialHanzi?: string;
+  openNonce?: number;
 }
 
-export function VocabularyVaultPage({ initialQuery = '', initialWordId }: VocabularyVaultPageProps) {
+export function VocabularyVaultPage({
+  initialQuery = '',
+  initialWordId,
+  initialHanzi,
+  openNonce,
+}: VocabularyVaultPageProps) {
   const { sound } = usePrefs();
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [selectedLevel, setSelectedLevel] = useState<string>('all');
@@ -120,16 +130,50 @@ export function VocabularyVaultPage({ initialQuery = '', initialWordId }: Vocabu
   const [strokeModalWord, setStrokeModalWord] = useState<CourseWord | null>(null);
   const [activeCharIndex, setActiveCharIndex] = useState<number>(0);
 
-  // If initialWordId is provided, open its stroke order modal on load
+  // If initialWordId or initialHanzi is provided, open its stroke order modal on load
   useEffect(() => {
     if (initialWordId) {
       const target = course.words.find((w) => w.id === initialWordId);
       if (target) {
         setStrokeModalWord(target);
         setActiveCharIndex(0);
+        return;
       }
     }
-  }, [initialWordId]);
+    if (initialHanzi) {
+      let exact =
+        course.words.find((w) => w.hanzi === initialHanzi) ||
+        course.words.find((w) => w.trad === initialHanzi);
+
+      if (!exact) {
+        const dsWord = FULL_HSK_DATASET.find((w) => w.hanzi === initialHanzi);
+        if (dsWord) {
+          exact = {
+            id: dsWord.id,
+            hanzi: dsWord.hanzi,
+            trad: dsWord.hanzi,
+            pinyin: dsWord.pinyin,
+            pinyinNum: dsWord.pinyinNormalized,
+            level: String(dsWord.hskLevel || 1),
+            pos: dsWord.partOfSpeech || '',
+            freq: 0,
+            meanEn: dsWord.secondaryMeanings || [],
+            meanId: dsWord.meanings.join(', '),
+          };
+        } else {
+          exact = course.words.find((w) => w.hanzi.includes(initialHanzi));
+        }
+      }
+
+      if (exact) {
+        setSearchQuery(initialHanzi);
+        setSelectedLevel('all');
+        setSortBy('relevance');
+        setStrokeModalWord(exact);
+        setActiveCharIndex(0);
+      }
+    }
+  }, [initialWordId, initialHanzi, openNonce]);
 
   useEffect(() => {
     if (initialQuery) {
@@ -239,6 +283,16 @@ export function VocabularyVaultPage({ initialQuery = '', initialWordId }: Vocabu
     const chars = strokeModalWord.hanzi.split('').filter((c) => /[\u4e00-\u9fa5]/.test(c));
     return chars.length > 0 ? chars : strokeModalWord.hanzi.split('');
   }, [strokeModalWord]);
+
+  const activeChar = wordChars[activeCharIndex] || '';
+  const activeBreakdown = useMemo(
+    () => (activeChar ? getHanziBreakdown(activeChar) : null),
+    [activeChar]
+  );
+  const fallbackRadicals = useMemo(
+    () => (!activeBreakdown && activeChar ? findRadicalsForHanzi(activeChar) : []),
+    [activeBreakdown, activeChar]
+  );
 
   return (
     <div className="space-y-6 pb-16 animate-in fade-in duration-200">
@@ -607,14 +661,69 @@ export function VocabularyVaultPage({ initialQuery = '', initialWordId }: Vocabu
 
             {/* Stroke Order Visualizer Canvas */}
             <div className="flex flex-col items-center justify-center p-4 bg-zinc-50/50 dark:bg-[#0B111E] rounded-3xl border border-zinc-200 dark:border-[#24324E]">
-              {wordChars[activeCharIndex] && (
+              {activeChar && (
                 <StrokeOrderViewer
-                  character={wordChars[activeCharIndex]}
-                  pinyin={strokeModalWord.pinyin}
+                  character={activeChar}
+                  pinyin={activeBreakdown?.pinyin || strokeModalWord.pinyin}
                   meaning={meaningOf(strokeModalWord)}
                 />
               )}
             </div>
+
+            {/* Minimalist Radical & Structure Strip (untuk karakter aktif) */}
+            {activeBreakdown ? (
+              <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-[#0B111E] border border-zinc-200 dark:border-[#24324E] space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-zinc-400 font-semibold">Radikal {activeBreakdown.char}:</span>
+                    <span className="font-serif text-sm font-bold text-[#C0392B] dark:text-[#FB7185]">
+                      {activeBreakdown.mainRadical.glyph}
+                      {activeBreakdown.mainRadical.glyph !== activeBreakdown.mainRadical.canonical
+                        ? ` (${activeBreakdown.mainRadical.canonical})`
+                        : ''}
+                    </span>
+                    <span className="text-zinc-700 dark:text-zinc-300 font-semibold">
+                      · {activeBreakdown.mainRadical.meaning}
+                    </span>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-200/70 dark:bg-[#1C2742] text-zinc-600 dark:text-zinc-300">
+                    {activeBreakdown.etymologyLabel}
+                  </span>
+                </div>
+
+                {activeBreakdown.components.length > 0 && (
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[11px] text-zinc-400">{activeBreakdown.structureLabel}:</span>
+                    {activeBreakdown.components.map((comp, ci) => (
+                      <span
+                        key={`${comp.glyph}_${ci}`}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] bg-white dark:bg-[#151E32] border border-zinc-200 dark:border-[#2D3D60] text-zinc-700 dark:text-zinc-200"
+                      >
+                        <strong className="font-serif">{comp.glyph}</strong>
+                        <span className="text-zinc-500 dark:text-zinc-400">{comp.label}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                  {activeBreakdown.memoryTip}
+                </p>
+              </div>
+            ) : fallbackRadicals.length > 0 ? (
+              <div className="px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-[#0B111E] border border-zinc-200 dark:border-[#24324E] flex items-center gap-2 flex-wrap text-xs">
+                <span className="text-zinc-400 font-semibold">Radikal {activeChar}:</span>
+                {fallbackRadicals.map((r) => (
+                  <span
+                    key={r.id}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-[#151E32] border border-zinc-200 dark:border-[#2D3D60] text-zinc-700 dark:text-zinc-200 text-[11px]"
+                  >
+                    <strong className="font-serif text-[#C0392B] dark:text-[#FB7185]">{r.radical}</strong>
+                    <span>{r.meaning}</span>
+                  </span>
+                ))}
+              </div>
+            ) : null}
 
             {/* Meaning Dan Details Footer */}
             <div className="space-y-1 text-center">

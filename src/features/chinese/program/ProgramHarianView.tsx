@@ -80,6 +80,8 @@ interface Props {
   onOpenArena: (gameId: 'memory' | 'timeattack', poolWordIds: string[]) => void;
   /** Deep-link ke tab Simulasi HSK dengan level terpilih. */
   onOpenTryout?: (level: TryoutLevel) => void;
+  /** Deep-link ke tab Gudang Kosakata dan langsung buka popup kata terkait. */
+  onOpenVocabWord?: (hanzi: string) => void;
 }
 
 // ── Pilihan target onboarding ───────────────────────────────────────────
@@ -102,7 +104,7 @@ const STAGE_LABELS: Record<string, string> = {
 
 // ── Komponen utama ──────────────────────────────────────────────────────
 
-export function ProgramHarianView({ onOpenArena, onOpenTryout }: Props) {
+export function ProgramHarianView({ onOpenArena, onOpenTryout, onOpenVocabWord }: Props) {
   const [screen, setScreen] = useState<Screen>('loading');
   const [summary, setSummary] = useState<ProgramSummary | null>(null);
   const [plan, setPlan] = useState<DailyPlan | null>(null);
@@ -320,6 +322,7 @@ export function ProgramHarianView({ onOpenArena, onOpenTryout }: Props) {
 
       {readyTab === 'history' ? (
         <ProgramHistoryView
+          onOpenVocabWord={onOpenVocabWord}
           onQueueChanged={async (msg) => {
             await refresh();
             showNotice(msg);

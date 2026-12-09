@@ -24,7 +24,12 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [sessionLevel, setSessionLevel] = useState<number>(1);
   const [drillLevel, setDrillLevel] = useState<number>(1);
-  const [vocabTarget, setVocabTarget] = useState<{ query?: string; wordId?: string } | null>(null);
+  const [vocabTarget, setVocabTarget] = useState<{
+    query?: string;
+    wordId?: string;
+    hanzi?: string;
+    nonce?: number;
+  } | null>(null);
   const { isInitialized } = useDb();
 
   // Muat manifest aset Mandarin (data goresan resmi + audio offline) di startup.
@@ -67,6 +72,11 @@ function AppContent() {
     setActiveTab('drill');
   };
 
+  const handleOpenVocabWord = (hanzi: string) => {
+    setVocabTarget({ query: hanzi, hanzi, nonce: Date.now() });
+    setActiveTab('vocab');
+  };
+
   const renderActivePage = () => {
     switch (activeTab) {
       case 'dashboard':
@@ -104,6 +114,8 @@ function AppContent() {
           <VocabularyVaultPage
             initialQuery={vocabTarget?.query}
             initialWordId={vocabTarget?.wordId}
+            initialHanzi={vocabTarget?.hanzi}
+            openNonce={vocabTarget?.nonce}
           />
         );
       case 'session':
@@ -115,7 +127,7 @@ function AppContent() {
           />
         );
       case 'chinese_learning':
-        return <ChineseLearningPage />;
+        return <ChineseLearningPage onOpenVocabWord={handleOpenVocabWord} />;
       case 'ai_assistant':
         return <AiAssistantPage />;
       case 'settings':
