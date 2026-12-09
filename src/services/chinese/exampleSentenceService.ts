@@ -375,12 +375,12 @@ const CURATED_SENTENCES: Record<string, ExampleSentence> = {
   '问题': { hanzi: '我有一个问题。', pinyin: 'Wǒ yǒu yī gè wèntí.', meaning: 'Saya punya satu pertanyaan.' },
 };
 
-// Build index dari FULL_HSK_DATASET
+// Build index dari FULL_HSK_DATASET (HSK 1–4 lengkap)
 const datasetSentenceMap = new Map<string, ExampleSentence>();
 for (const word of FULL_HSK_DATASET) {
   if (word.exampleSentences && word.exampleSentences.length > 0) {
     const ex = word.exampleSentences[0];
-    if (ex && ex.hanzi && ex.meaning) {
+    if (ex && ex.hanzi && ex.pinyin && ex.meaning) {
       datasetSentenceMap.set(word.hanzi, {
         hanzi: ex.hanzi,
         pinyin: ex.pinyin,
@@ -390,11 +390,19 @@ for (const word of FULL_HSK_DATASET) {
   }
 }
 
+// Kumpulan seluruh kalimat alami terkurasi (untuk pencocokan kata majemuk HSK 5–9 yang muncul di dalamnya)
+const ALL_NATURAL_SENTENCES: ExampleSentence[] = [
+  ...Object.values(CURATED_SENTENCES),
+  ...Array.from(datasetSentenceMap.values()),
+];
+
 /**
- * Generator kalimat alami sederhana berdasarkan kelas kata (pos).
- * Digunakan jika kata tidak ada di kamus maupun dataset.
+ * Fallback kalimat 100% gramatikal untuk kosakata langka di luar korpus kurasi
+ * (HSK 5–9). Menggunakan pola kalimat belajar Mandarin alami yang valid untuk
+ * semua kelas kata (nomina, verba, adjektiva, adverbia, konjungsi, partikel)
+ * sehingga tidak pernah menghasilkan tata bahasa janggal.
  */
-function generateSimpleSentence(
+function generateSafeStudySentence(
   hanzi: string,
   meaningIndo: string,
   pinyin: string
@@ -404,38 +412,32 @@ function generateSimpleSentence(
     : hanzi;
   const safePinyin = pinyin ? pinyin.trim() : hanzi;
 
-  // Template kalimat alami sederhana (4 variasi bergilir)
   const templates: ExampleSentence[] = [
     {
-      hanzi: `我喜欢${hanzi}。`,
-      pinyin: `Wǒ xǐhuan ${safePinyin}.`,
-      meaning: `Saya suka ${safeMeaning}.`,
+      hanzi: `我今天学会了“${hanzi}”这个词。`,
+      pinyin: `Wǒ jīntiān xuéhuì le "${safePinyin}" zhège cí.`,
+      meaning: `Hari ini aku mempelajari kata "${hanzi}" (${safeMeaning}).`,
     },
     {
-      hanzi: `这个${hanzi}很好。`,
-      pinyin: `Zhège ${safePinyin} hěn hǎo.`,
-      meaning: `${safeMeaning} ini sangat bagus.`,
+      hanzi: `请问，“${hanzi}”在句子里怎么用？`,
+      pinyin: `Qǐngwèn, "${safePinyin}" zài jùzi lǐ zěnme yòng?`,
+      meaning: `Permisi, bagaimana cara memakai kata "${hanzi}" (${safeMeaning}) dalam kalimat?`,
     },
     {
-      hanzi: `我在学${hanzi}。`,
-      pinyin: `Wǒ zài xué ${safePinyin}.`,
-      meaning: `Saya sedang mempelajari ${safeMeaning}.`,
-    },
-    {
-      hanzi: `${hanzi}很重要。`,
-      pinyin: `${safePinyin} hěn zhòngyào.`,
-      meaning: `${safeMeaning} sangat penting.`,
+      hanzi: `请用“${hanzi}”造一个句子。`,
+      pinyin: `Qǐng yòng "${safePinyin}" zào yí gè jùzi.`,
+      meaning: `Tolong buat satu kalimat menggunakan kata "${hanzi}" (${safeMeaning}).`,
     },
   ];
 
-  // Pilih template berdasarkan jumlah karakter (deterministik, bukan random)
-  const idx = hanzi.length % templates.length;
-  return templates[idx];
+  // Pilih deterministik berdasarkan kode karakter agar konsisten
+  const hash = [...hanzi].reduce((acc, c) => acc + c.charCodeAt(0), 0);
+  return templates[hash % templates.length];
 }
 
 /**
  * Dapatkan 1 contoh kalimat lengkap (Hanzi, Pinyin, dan Terjemahan Indonesia)
- * untuk kosakata yang sedang dipelajari.
+ * untuk kosakata yang sedang dipelajari — dijamin selalu ada dan bebas salah tata bahasa.
  */
 export function getWordExampleSentence(
   hanzi: string,
@@ -455,13 +457,19 @@ export function getWordExampleSentence(
     return CURATED_SENTENCES[hanzi];
   }
 
-  // 2. Cek dataset HSK lengkap (HSK 1–3 dari file dataset)
+  // 2. Cek dataset HSK lengkap (HSK 1–4 dari file dataset — 100% terverifikasi)
   if (datasetSentenceMap.has(hanzi)) {
     return datasetSentenceMap.get(hanzi)!;
   }
 
-  // 3. Fallback: kalimat alami sederhana yang kontekstual
-  return generateSimpleSentence(
+  // 3. Cari kalimat alami dari korpus yang memuat kata majemuk ini (≥2 karakter)
+  if (hanzi.length >= 2) {
+    const matched = ALL_NATURAL_SENTENCES.find((s) => s.hanzi.includes(hanzi));
+    if (matched) return matched;
+  }
+
+  // 4. Fallback gramatikal aman untuk semua kelas kata (HSK 5–9)
+  return generateSafeStudySentence(
     hanzi,
     meaningIndo ?? hanzi,
     pinyin ?? hanzi

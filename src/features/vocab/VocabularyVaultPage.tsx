@@ -14,6 +14,7 @@ import type { CourseWord } from '@/data/course.types';
 import { meaningOf } from '@/data/course.types';
 import { StrokeOrderViewer } from '@/features/chinese/StrokeOrderViewer';
 import { FULL_HSK_DATASET } from '@/services/chinese/chineseDataset';
+import { getWordExampleSentence } from '@/services/chinese/exampleSentenceService';
 import { getHanziBreakdown } from '@/services/chinese/radicals/hanziBreakdown';
 import { findRadicalsForHanzi } from '@/services/chinese/radicals/radicalMap';
 import { speakHanzi, clickTick } from '@/lib/fx';
@@ -293,6 +294,14 @@ export function VocabularyVaultPage({
     () => (!activeBreakdown && activeChar ? findRadicalsForHanzi(activeChar) : []),
     [activeBreakdown, activeChar]
   );
+  const exampleSentence = useMemo(() => {
+    if (!strokeModalWord) return null;
+    return getWordExampleSentence(
+      strokeModalWord.hanzi,
+      meaningOf(strokeModalWord),
+      strokeModalWord.pinyin
+    );
+  }, [strokeModalWord]);
 
   return (
     <div className="space-y-6 pb-16 animate-in fade-in duration-200">
@@ -670,6 +679,34 @@ export function VocabularyVaultPage({
                     </p>
                   )}
                 </div>
+
+                {/* Contoh Kalimat + Audio */}
+                {exampleSentence && (
+                  <div className="p-4 rounded-2xl bg-blue-50/60 dark:bg-blue-950/25 border border-blue-200/70 dark:border-blue-900/60 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+                        Contoh Kalimat
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => speakHanzi(exampleSentence.hanzi)}
+                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#151E32] border border-blue-200 dark:border-blue-800/70 text-blue-700 dark:text-blue-300 hover:bg-blue-100/70 dark:hover:bg-blue-950/60 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition shrink-0"
+                        title="Dengarkan contoh kalimat"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" /> Dengar
+                      </button>
+                    </div>
+                    <p className="font-serif text-base sm:text-lg font-bold text-zinc-900 dark:text-white leading-snug">
+                      {exampleSentence.hanzi}
+                    </p>
+                    <p className="font-mono text-xs font-semibold text-blue-700 dark:text-blue-400">
+                      {exampleSentence.pinyin}
+                    </p>
+                    <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                      {exampleSentence.meaning}
+                    </p>
+                  </div>
+                )}
 
                 {/* Penjelasan Radikal & Tips Mengingat (lega, ukuran huruf nyaman dibaca) */}
                 {activeBreakdown ? (
