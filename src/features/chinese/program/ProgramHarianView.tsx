@@ -763,40 +763,151 @@ function IntroCard({ item, onNext }: { item: Extract<SessionItem, { kind: 'intro
 
   return (
     <Card className="bg-white dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800 shadow-xs">
-      <CardContent className="p-5 sm:p-6 space-y-5">
-        <div className="flex items-center justify-between gap-3">
-          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300">
-            Kata baru • HSK {word.hskLevel}
-          </span>
-          <button
-            onClick={speak}
-            title="Dengarkan"
-            className="p-2.5 rounded-xl text-zinc-400 hover:text-blue-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-          >
-            <Volume2 className={`w-5 h-5 ${playing ? 'animate-pulse text-blue-500' : ''}`} />
-          </button>
-        </div>
+      <CardContent className="p-4 sm:p-5 space-y-4">
+        {/* Baris atas: Hanzi + Arti (kiri) sejajar dengan Bedah Radikal & Tips Mengingat (kanan) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          {/* Kolom kiri: Badge, Audio, Hanzi Besar, Pinyin, Arti */}
+          <div className="lg:col-span-4 flex flex-col justify-between space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300">
+                Kata baru • HSK {word.hskLevel}
+              </span>
+              <button
+                onClick={speak}
+                title="Dengarkan"
+                className="p-2 rounded-xl text-zinc-400 hover:text-blue-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <Volume2 className={`w-5 h-5 ${playing ? 'animate-pulse text-blue-500' : ''}`} />
+              </button>
+            </div>
 
-        {/* Hanzi + Pinyin bersih tanpa emoji */}
-        <div className="space-y-1">
-          <div className="text-5xl sm:text-6xl font-bold text-zinc-900 dark:text-zinc-100 tracking-wide">
-            {word.hanzi}
+            <div className="space-y-1">
+              <div className="text-5xl sm:text-6xl font-bold text-zinc-900 dark:text-zinc-100 tracking-wide leading-tight">
+                {word.hanzi}
+              </div>
+              <div className="text-base font-semibold text-blue-600 dark:text-blue-400">{word.pinyin}</div>
+            </div>
+
+            <div>
+              <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{word.meanings.join(', ')}</p>
+              {word.partOfSpeech && (
+                <p className="text-[11px] text-zinc-400 mt-0.5">({word.partOfSpeech})</p>
+              )}
+            </div>
           </div>
-          <div className="text-base font-semibold text-blue-600 dark:text-blue-400">{word.pinyin}</div>
-        </div>
 
-        <div>
-          <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{word.meanings.join(', ')}</p>
-          {word.partOfSpeech && (
-            <p className="text-[11px] text-zinc-400 mt-0.5">({word.partOfSpeech})</p>
+          {/* Kolom kanan: Bedah Radikal & Tips Mengingat (sejajar dengan Hanzi) */}
+          {breakdowns.some((b) => b.breakdown) && (
+            <div className="lg:col-span-8 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/50 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                  <Blocks className="w-3.5 h-3.5 text-[#C0392B] dark:text-rose-400" />
+                  Bedah Radikal & Tips Mengingat
+                </p>
+                <span className="text-[10px] text-zinc-400">
+                  Terverifikasi ({perChar.length} Hanzi)
+                </span>
+              </div>
+
+              {compoundSummary && (
+                <div className="px-2.5 py-1.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/60 text-[11px] text-amber-900 dark:text-amber-200 font-medium">
+                  <span className="font-bold">Jembatan Makna:</span> {compoundSummary}
+                </div>
+              )}
+
+              <div className={`grid gap-2 ${perChar.length > 1 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
+                {breakdowns.map(({ char, breakdown }, idx) => {
+                  if (!breakdown) return null;
+                  const rad = breakdown.mainRadical;
+                  const radDisplay =
+                    rad.glyph !== rad.canonical
+                      ? `${rad.glyph} (varian ${rad.canonical})`
+                      : rad.glyph;
+                  return (
+                    <div
+                      key={`${word.id}_bd_${char}_${idx}`}
+                      className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xl font-bold text-zinc-900 dark:text-zinc-100 leading-none">
+                            {breakdown.char}
+                          </span>
+                          <div>
+                            <div className="text-[11px] font-bold text-blue-600 dark:text-blue-400 leading-tight">
+                              {breakdown.pinyin}
+                            </div>
+                            {breakdown.charMeaning && (
+                              <div className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-tight">
+                                {breakdown.charMeaning}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+                          {breakdown.etymologyLabel}
+                        </span>
+                      </div>
+
+                      <div className="text-[11px] space-y-1">
+                        <div className="text-zinc-700 dark:text-zinc-300">
+                          <span className="text-zinc-400">Radikal:</span>{' '}
+                          <strong className="text-zinc-900 dark:text-zinc-100">{radDisplay}</strong>{' '}
+                          <span className="text-zinc-500 dark:text-zinc-400">
+                            — {rad.meaning}
+                            {rad.pinyin ? ` (${rad.pinyin})` : ''}
+                          </span>
+                        </div>
+
+                        {breakdown.components.length > 0 && (
+                          <div className="flex items-center gap-1 flex-wrap">
+                            <span className="text-[10px] text-zinc-400">
+                              {breakdown.structureLabel}:
+                            </span>
+                            {breakdown.components.map((comp, ci) => (
+                              <span
+                                key={`${comp.glyph}_${ci}`}
+                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium border ${
+                                  comp.role === 'semantic'
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300'
+                                    : comp.role === 'phonetic'
+                                      ? 'bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-900 text-sky-800 dark:text-sky-300'
+                                      : 'bg-zinc-50 dark:bg-zinc-800/70 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300'
+                                }`}
+                              >
+                                <strong className="text-[11px]">{comp.glyph}</strong>
+                                <span>{comp.label}</span>
+                                {comp.role === 'semantic' && (
+                                  <span className="text-[8px] uppercase font-bold opacity-75">makna</span>
+                                )}
+                                {comp.role === 'phonetic' && (
+                                  <span className="text-[8px] uppercase font-bold opacity-75">
+                                    bunyi{comp.pinyin ? ` ${comp.pinyin}` : ''}
+                                  </span>
+                                )}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="p-2 rounded-lg bg-blue-50/50 dark:bg-blue-950/25 border border-blue-100/80 dark:border-blue-900/50 text-[11px] text-zinc-700 dark:text-zinc-300 leading-snug flex items-start gap-1.5">
+                        <Lightbulb className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+                        <span>{breakdown.memoryTip}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           )}
         </div>
 
         {/* Animasi urutan goresan untuk SEMUA karakter Hanzi pada kata ini */}
         {perChar.length > 0 && (
-          <div className="rounded-2xl bg-zinc-50 dark:bg-zinc-950/40 p-3 sm:p-4 space-y-2.5">
+          <div className="rounded-2xl bg-zinc-50 dark:bg-zinc-950/40 p-3 space-y-2">
             {perChar.length > 1 && (
-              <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 text-center">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 text-center">
                 Urutan Goresan ({perChar.length} Karakter)
               </p>
             )}
@@ -815,112 +926,6 @@ function IntroCard({ item, onNext }: { item: Extract<SessionItem, { kind: 'intro
                   meaning={word.meanings[0]}
                 />
               ))}
-            </div>
-          </div>
-        )}
-
-        {/* Bedah Radikal & Tips Mengingat untuk SEMUA karakter */}
-        {breakdowns.some((b) => b.breakdown) && (
-          <div className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/50 p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-                <Blocks className="w-4 h-4 text-[#C0392B] dark:text-rose-400" />
-                Bedah Radikal & Tips Mengingat
-              </p>
-              <span className="text-[10px] text-zinc-400">
-                Terverifikasi per karakter ({perChar.length} Hanzi)
-              </span>
-            </div>
-
-            {compoundSummary && (
-              <div className="px-3 py-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/60 text-xs text-amber-900 dark:text-amber-200 font-medium">
-                <span className="font-bold">Jembatan Makna:</span> {compoundSummary}
-              </div>
-            )}
-
-            <div className={`grid gap-2.5 ${perChar.length > 1 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
-              {breakdowns.map(({ char, breakdown }, idx) => {
-                if (!breakdown) return null;
-                const rad = breakdown.mainRadical;
-                const radDisplay =
-                  rad.glyph !== rad.canonical
-                    ? `${rad.glyph} (varian ${rad.canonical})`
-                    : rad.glyph;
-                return (
-                  <div
-                    key={`${word.id}_bd_${char}_${idx}`}
-                    className="p-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800 space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-2">
-                        <span className="text-2xl font-bold text-zinc-900 dark:text-zinc-100 leading-none">
-                          {breakdown.char}
-                        </span>
-                        <div>
-                          <div className="text-xs font-bold text-blue-600 dark:text-blue-400">
-                            {breakdown.pinyin}
-                          </div>
-                          {breakdown.charMeaning && (
-                            <div className="text-[10px] text-zinc-500 dark:text-zinc-400">
-                              arti dasar: {breakdown.charMeaning}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
-                        {breakdown.etymologyLabel}
-                      </span>
-                    </div>
-
-                    <div className="text-xs space-y-1">
-                      <div className="text-zinc-700 dark:text-zinc-300">
-                        <span className="text-zinc-400">Radikal utama:</span>{' '}
-                        <strong className="text-zinc-900 dark:text-zinc-100">{radDisplay}</strong>{' '}
-                        <span className="text-zinc-500 dark:text-zinc-400">
-                          — {rad.meaning}
-                          {rad.pinyin ? ` (${rad.pinyin})` : ''}
-                        </span>
-                      </div>
-
-                      {breakdown.components.length > 0 && (
-                        <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                          <span className="text-[11px] text-zinc-400">
-                            Struktur ({breakdown.structureLabel}):
-                          </span>
-                          {breakdown.components.map((comp, ci) => (
-                            <span
-                              key={`${comp.glyph}_${ci}`}
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border ${
-                                comp.role === 'semantic'
-                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300'
-                                  : comp.role === 'phonetic'
-                                    ? 'bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-900 text-sky-800 dark:text-sky-300'
-                                    : 'bg-zinc-50 dark:bg-zinc-800/70 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300'
-                              }`}
-                            >
-                              <strong className="text-xs">{comp.glyph}</strong>
-                              <span>{comp.label}</span>
-                              {comp.role === 'semantic' && (
-                                <span className="text-[9px] uppercase font-bold opacity-75">makna</span>
-                              )}
-                              {comp.role === 'phonetic' && (
-                                <span className="text-[9px] uppercase font-bold opacity-75">
-                                  bunyi{comp.pinyin ? ` ${comp.pinyin}` : ''}
-                                </span>
-                              )}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="p-2.5 rounded-lg bg-blue-50/50 dark:bg-blue-950/25 border border-blue-100/80 dark:border-blue-900/50 text-[11px] text-zinc-700 dark:text-zinc-300 leading-relaxed flex items-start gap-1.5">
-                      <Lightbulb className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
-                      <span>{breakdown.memoryTip}</span>
-                    </div>
-                  </div>
-                );
-              })}
             </div>
           </div>
         )}
