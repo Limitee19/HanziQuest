@@ -7,8 +7,11 @@
 // ====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowRight,
+  Blocks,
   BookOpenCheck,
+  CalendarDays,
   CheckCircle2,
   Ear,
   FastForward,
@@ -61,8 +64,14 @@ import {
   getBestTryoutByLevel,
   loadTryoutHistory,
 } from '@/services/chinese/tryout/tryoutService';
+import {
+  getHanziBreakdown,
+  getPerCharPinyin,
+  getWordCompoundSummary,
+} from '@/services/chinese/radicals/hanziBreakdown';
 import { FastTrackPlacementModal } from './FastTrackPlacementModal';
 import { HolidaySprintCard } from './HolidaySprintCard';
+import { ProgramHistoryView } from './ProgramHistoryView';
 
 type Screen = 'loading' | 'onboarding' | 'ready' | 'session' | 'done';
 
@@ -108,6 +117,7 @@ export function ProgramHarianView({ onOpenArena, onOpenTryout }: Props) {
   const [targetSaving, setTargetSaving] = useState(false);
   const [healingSaving, setHealingSaving] = useState(false);
   const [isFastTrackOpen, setIsFastTrackOpen] = useState(false);
+  const [readyTab, setReadyTab] = useState<'today' | 'history'>('today');
   const [notice, setNotice] = useState<string | null>(null);
   const [bestTryouts, setBestTryouts] = useState<Record<TryoutLevel, TryoutAttempt | null>>({
     2: null,
@@ -284,23 +294,62 @@ export function ProgramHarianView({ onOpenArena, onOpenTryout }: Props) {
         </div>
       )}
 
-      {/* Holiday Sprint Tracker 38 Hari + Toggle Hari Healing */}
-      <HolidaySprintCard
-        summary={summary}
-        bestTryouts={bestTryouts}
-        healingSaving={healingSaving}
-        onToggleHealing={handleToggleHealing}
-        onOpenFastTrack={() => setIsFastTrackOpen(true)}
-        onOpenTryout={onOpenTryout}
-      />
-
-      {/* Kartu streak Dan progres */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <StatTile icon={<Flame className="w-4 h-4" />} tone="amber" label="Streak" value={`${summary.streakDays} hari`} />
-        <StatTile icon={<Target className="w-4 h-4" />} tone="blue" label="Dipelajari" value={`${summary.newDoneTotal} kata`} />
-        <StatTile icon={<BookOpenCheck className="w-4 h-4" />} tone="emerald" label="Dikuasai" value={`${summary.masteredCount} kata`} />
-        <StatTile icon={<RotateCcw className="w-4 h-4" />} tone="purple" label="Due hari ini" value={`${summary.dueCount} kata`} />
+      {/* Switcher Dasbor Hari Ini vs Riwayat & Analisis Transparan */}
+      <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 max-w-md mx-auto">
+        <button
+          onClick={() => setReadyTab('today')}
+          className={`py-2 px-3 rounded-lg text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+            readyTab === 'today'
+              ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
+              : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+          }`}
+        >
+          <Target className="w-3.5 h-3.5" /> Dasbor Hari Ini
+        </button>
+        <button
+          onClick={() => setReadyTab('history')}
+          className={`py-2 px-3 rounded-lg text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+            readyTab === 'history'
+              ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
+              : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+          }`}
+        >
+          <CalendarDays className="w-3.5 h-3.5" /> Riwayat & Analisis
+        </button>
       </div>
+
+      {readyTab === 'history' ? (
+        <ProgramHistoryView
+          onQueueChanged={async (msg) => {
+            await refresh();
+            showNotice(msg);
+          }}
+        />
+      ) : (
+        <>
+          {/* Holiday Sprint Tracker 38 Hari + Toggle Hari Healing */}
+          <HolidaySprintCard
+            summary={summary}
+            bestTryouts={bestTryouts}
+            healingSaving={healingSaving}
+            onToggleHealing={handleToggleHealing}
+            onOpenFastTrack={() => setIsFastTrackOpen(true)}
+            onOpenTryout={onOpenTryout}
+          />
+
+          {/* Kartu streak Dan progres */}
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5">
+            <StatTile icon={<Flame className="w-4 h-4" />} tone="amber" label="Streak" value={`${summary.streakDays} hari`} />
+            <StatTile icon={<Target className="w-4 h-4" />} tone="blue" label="Dipelajari" value={`${summary.newDoneTotal} kata`} />
+            <StatTile icon={<BookOpenCheck className="w-4 h-4" />} tone="emerald" label="Dikuasai" value={`${summary.masteredCount} kata`} />
+            <StatTile icon={<RotateCcw className="w-4 h-4" />} tone="purple" label="Due hari ini" value={`${summary.dueCount} kata`} />
+            <StatTile
+              icon={<Activity className="w-4 h-4" />}
+              tone={summary.accuracy7dPct !== null && summary.accuracy7dPct < 75 ? 'amber' : 'emerald'}
+              label="Akurasi 7 hari"
+              value={summary.accuracy7dPct !== null ? `${summary.accuracy7dPct}%` : '—'}
+            />
+          </div>
 
       {/* Pengaturan target harian — bisa diubah kapan saja */}
       <TargetSettings target={summary.target} onChangeTarget={handleTargetChange} saving={targetSaving} />
@@ -395,29 +444,31 @@ export function ProgramHarianView({ onOpenArena, onOpenTryout }: Props) {
         </CardContent>
       </Card>
 
-      {/* Prediksi beban 7 hari */}
-      <Card className="bg-white dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800 shadow-xs">
-        <CardContent className="p-4 space-y-2.5">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-            Prediksi beban ulasan 7 hari
-          </p>
-          <div className="flex items-end gap-1.5 h-20">
-            {summary.forecast.map((f, i) => {
-              const max = Math.max(1, ...summary.forecast.map((x) => x.count));
-              return (
-                <div key={f.date} className="flex-1 flex flex-col items-center gap-1">
-                  <div
-                    className={`w-full rounded-t-md ${i === 0 ? 'bg-blue-500' : 'bg-blue-300 dark:bg-blue-800'}`}
-                    style={{ height: `${Math.max(4, (f.count / max) * 56)}px` }}
-                    title={`${f.count} ulasan`}
-                  />
-                  <span className="text-[9px] text-zinc-400">{i === 0 ? 'Hari ini' : `+${i}`}</span>
-                </div>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
+          {/* Prediksi beban 7 hari */}
+          <Card className="bg-white dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800 shadow-xs">
+            <CardContent className="p-4 space-y-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                Prediksi beban ulasan 7 hari
+              </p>
+              <div className="flex items-end gap-1.5 h-20">
+                {summary.forecast.map((f, i) => {
+                  const max = Math.max(1, ...summary.forecast.map((x) => x.count));
+                  return (
+                    <div key={f.date} className="flex-1 flex flex-col items-center gap-1">
+                      <div
+                        className={`w-full rounded-t-md ${i === 0 ? 'bg-blue-500' : 'bg-blue-300 dark:bg-blue-800'}`}
+                        style={{ height: `${Math.max(4, (f.count / max) * 56)}px` }}
+                        title={`${f.count} ulasan`}
+                      />
+                      <span className="text-[9px] text-zinc-400">{i === 0 ? 'Hari ini' : `+${i}`}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        </>
+      )}
 
       <FastTrackPlacementModal
         isOpen={isFastTrackOpen}
@@ -692,6 +743,18 @@ function IntroCard({ item, onNext }: { item: Extract<SessionItem, { kind: 'intro
   const { word } = item;
   const [playing, setPlaying] = useState(false);
 
+  const perChar = useMemo(() => getPerCharPinyin(word), [word]);
+  const breakdowns = useMemo(
+    () =>
+      perChar.map(({ char, pinyin }) => ({
+        char,
+        pinyin,
+        breakdown: getHanziBreakdown(char, pinyin),
+      })),
+    [perChar]
+  );
+  const compoundSummary = useMemo(() => getWordCompoundSummary(word), [word]);
+
   const speak = async () => {
     setPlaying(true);
     await speakChineseOnline(word.hanzi);
@@ -700,9 +763,9 @@ function IntroCard({ item, onNext }: { item: Extract<SessionItem, { kind: 'intro
 
   return (
     <Card className="bg-white dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800 shadow-xs">
-      <CardContent className="p-6 space-y-4">
+      <CardContent className="p-5 sm:p-6 space-y-5">
         <div className="flex items-center justify-between gap-3">
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300">
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300">
             Kata baru • HSK {word.hskLevel}
           </span>
           <button
@@ -714,14 +777,12 @@ function IntroCard({ item, onNext }: { item: Extract<SessionItem, { kind: 'intro
           </button>
         </div>
 
-        <div className="flex items-center gap-4">
-          <div className="min-w-0">
-            <div className="text-5xl sm:text-6xl font-bold text-zinc-900 dark:text-zinc-100 tracking-wide">
-              {word.hanzi}
-            </div>
-            <div className="mt-1 text-base font-semibold text-blue-600 dark:text-blue-400">{word.pinyin}</div>
+        {/* Hanzi + Pinyin bersih tanpa emoji */}
+        <div className="space-y-1">
+          <div className="text-5xl sm:text-6xl font-bold text-zinc-900 dark:text-zinc-100 tracking-wide">
+            {word.hanzi}
           </div>
-          {word.emoji && <div className="text-4xl shrink-0">{word.emoji}</div>}
+          <div className="text-base font-semibold text-blue-600 dark:text-blue-400">{word.pinyin}</div>
         </div>
 
         <div>
@@ -731,10 +792,136 @@ function IntroCard({ item, onNext }: { item: Extract<SessionItem, { kind: 'intro
           )}
         </div>
 
-        {/* Animasi urutan goresan karakter pertama */}
-        {word.hanzi.length > 0 && (
-          <div className="flex justify-center rounded-2xl bg-zinc-50 dark:bg-zinc-950/40 p-3">
-            <StrokeOrderViewer character={word.hanzi[0]} pinyin={word.pinyin} meaning={word.meanings[0]} />
+        {/* Animasi urutan goresan untuk SEMUA karakter Hanzi pada kata ini */}
+        {perChar.length > 0 && (
+          <div className="rounded-2xl bg-zinc-50 dark:bg-zinc-950/40 p-3 sm:p-4 space-y-2.5">
+            {perChar.length > 1 && (
+              <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 text-center">
+                Urutan Goresan ({perChar.length} Karakter)
+              </p>
+            )}
+            <div
+              className={
+                perChar.length === 1
+                  ? 'flex justify-center'
+                  : 'grid grid-cols-1 md:grid-cols-2 gap-3 justify-items-center'
+              }
+            >
+              {perChar.map(({ char, pinyin }, idx) => (
+                <StrokeOrderViewer
+                  key={`${word.id}_${char}_${idx}`}
+                  character={char}
+                  pinyin={pinyin}
+                  meaning={word.meanings[0]}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Bedah Radikal & Tips Mengingat untuk SEMUA karakter */}
+        {breakdowns.some((b) => b.breakdown) && (
+          <div className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/50 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                <Blocks className="w-4 h-4 text-[#C0392B] dark:text-rose-400" />
+                Bedah Radikal & Tips Mengingat
+              </p>
+              <span className="text-[10px] text-zinc-400">
+                Terverifikasi per karakter ({perChar.length} Hanzi)
+              </span>
+            </div>
+
+            {compoundSummary && (
+              <div className="px-3 py-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/60 text-xs text-amber-900 dark:text-amber-200 font-medium">
+                <span className="font-bold">Jembatan Makna:</span> {compoundSummary}
+              </div>
+            )}
+
+            <div className={`grid gap-2.5 ${perChar.length > 1 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
+              {breakdowns.map(({ char, breakdown }, idx) => {
+                if (!breakdown) return null;
+                const rad = breakdown.mainRadical;
+                const radDisplay =
+                  rad.glyph !== rad.canonical
+                    ? `${rad.glyph} (varian ${rad.canonical})`
+                    : rad.glyph;
+                return (
+                  <div
+                    key={`${word.id}_bd_${char}_${idx}`}
+                    className="p-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2">
+                        <span className="text-2xl font-bold text-zinc-900 dark:text-zinc-100 leading-none">
+                          {breakdown.char}
+                        </span>
+                        <div>
+                          <div className="text-xs font-bold text-blue-600 dark:text-blue-400">
+                            {breakdown.pinyin}
+                          </div>
+                          {breakdown.charMeaning && (
+                            <div className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                              arti dasar: {breakdown.charMeaning}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+                        {breakdown.etymologyLabel}
+                      </span>
+                    </div>
+
+                    <div className="text-xs space-y-1">
+                      <div className="text-zinc-700 dark:text-zinc-300">
+                        <span className="text-zinc-400">Radikal utama:</span>{' '}
+                        <strong className="text-zinc-900 dark:text-zinc-100">{radDisplay}</strong>{' '}
+                        <span className="text-zinc-500 dark:text-zinc-400">
+                          — {rad.meaning}
+                          {rad.pinyin ? ` (${rad.pinyin})` : ''}
+                        </span>
+                      </div>
+
+                      {breakdown.components.length > 0 && (
+                        <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                          <span className="text-[11px] text-zinc-400">
+                            Struktur ({breakdown.structureLabel}):
+                          </span>
+                          {breakdown.components.map((comp, ci) => (
+                            <span
+                              key={`${comp.glyph}_${ci}`}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border ${
+                                comp.role === 'semantic'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300'
+                                  : comp.role === 'phonetic'
+                                    ? 'bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-900 text-sky-800 dark:text-sky-300'
+                                    : 'bg-zinc-50 dark:bg-zinc-800/70 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300'
+                              }`}
+                            >
+                              <strong className="text-xs">{comp.glyph}</strong>
+                              <span>{comp.label}</span>
+                              {comp.role === 'semantic' && (
+                                <span className="text-[9px] uppercase font-bold opacity-75">makna</span>
+                              )}
+                              {comp.role === 'phonetic' && (
+                                <span className="text-[9px] uppercase font-bold opacity-75">
+                                  bunyi{comp.pinyin ? ` ${comp.pinyin}` : ''}
+                                </span>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="p-2.5 rounded-lg bg-blue-50/50 dark:bg-blue-950/25 border border-blue-100/80 dark:border-blue-900/50 text-[11px] text-zinc-700 dark:text-zinc-300 leading-relaxed flex items-start gap-1.5">
+                      <Lightbulb className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+                      <span>{breakdown.memoryTip}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -757,15 +944,20 @@ function IntroCard({ item, onNext }: { item: Extract<SessionItem, { kind: 'intro
           </div>
         )}
 
-        <Button
-          onClick={async () => {
-            await introduceWord(item.progressId);
-            onNext();
-          }}
-          className="w-full justify-center"
-        >
-          Sudah Kenalan <ArrowRight className="w-4 h-4 ml-1.5" />
-        </Button>
+        <div className="space-y-1.5">
+          <Button
+            onClick={async () => {
+              await introduceWord(item.progressId);
+              onNext();
+            }}
+            className="w-full justify-center"
+          >
+            Sudah Kenalan <ArrowRight className="w-4 h-4 ml-1.5" />
+          </Button>
+          <p className="text-[10px] text-center text-zinc-400">
+            Dicatat sebagai kenalan hari ini — langsung diuji lagi di sesi ini, lalu diulang otomatis di D+1, D+3, D+7, D+14, D+30.
+          </p>
+        </div>
       </CardContent>
     </Card>
   );

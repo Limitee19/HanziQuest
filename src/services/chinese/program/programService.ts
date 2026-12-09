@@ -110,6 +110,47 @@ export interface ProgramSummary {
   isHealingToday: boolean;
   holidaySprint: HolidaySprintSettings;
   levelProgress: LevelProgressItem[];
+  /** Rata-rata akurasi 7 hari terakhir (0..100), null bila belum ada sesi terukur. */
+  accuracy7dPct: number | null;
+}
+
+export interface ProgramLogEntry {
+  id: string;
+  log_date: string;
+  words_introduced: number;
+  words_reviewed: number;
+  accuracy: number;
+  duration_seconds: number;
+  created_at: string;
+}
+
+export interface TrackedWordEntry {
+  word: ChineseWord;
+  progress: ProgramProgress;
+}
+
+export type DayAttendanceStatus = 'active' | 'healing' | 'missed' | 'today_pending';
+
+export interface DailyHistoryDay {
+  date: string;
+  status: DayAttendanceStatus;
+  sessionsCount: number;
+  wordsIntroducedCount: number;
+  wordsReviewedCount: number;
+  accuracyPct: number | null;
+  durationSeconds: number;
+  learnedWords: TrackedWordEntry[];
+}
+
+export interface ProgramTransparencyData {
+  startedOn: string | null;
+  days: DailyHistoryDay[];
+  activeDaysCount: number;
+  healingDaysCount: number;
+  missedDaysCount: number;
+  accuracy7dPct: number | null;
+  reviewed7dTotal: number;
+  fastTrackedWords: TrackedWordEntry[];
 }
 
 export interface SessionResult {
@@ -406,7 +447,6 @@ export async function markLevelGraduated(
   }
 
   const userId = getActiveUserId();
-  const today = todayISO();
   const now = new Date().toISOString();
   const orderMap = new Map(getCurriculumOrder().map((e) => [e.wordId, e.orderIndex]));
   const existing = opts?.preserveActiveWeak ? await getProgressByWordId() : {};
@@ -428,7 +468,7 @@ export async function markLevelGraduated(
         word.id,
         orderMap.get(word.id) ?? 0,
         GRADUATED_DUE,
-        prev?.introduced_on || today,
+        prev?.introduced_on || null,
         now,
         now,
         now,
@@ -480,7 +520,7 @@ export async function applyQuickTriage(
         GRADUATED_DUE,
         Math.max(5, prev?.streak ?? 0),
         prev?.lapses ?? 0,
-        prev?.introduced_on || day,
+        prev?.introduced_on || null,
         now,
         now,
         now,
@@ -796,14 +836,191 @@ export async function completeHealingRestDay(date?: string): Promise<void> {
   );
 }
 
+// ── Log & Transparansi Harian ───────────────────────────────────────────
+
+function isFastTrackedProgress(p: ProgramProgress): boolean {
+  if (p.due_date !== GRADUATED_DUE) return false;
+  if (!p.introduced_on) return true;
+  // Kompatibilitas mundur: baris fast-track lama menaruh introduced_on === tanggal last_reviewed_at
+  const revDate = p.last_reviewed_at ? p.last_reviewed_at.slice(0, 10) : '';
+  return p.interval_days >= 9999 && p.lapses === 0 && Boolean(revDate) && p.introduced_on === revDate;
+}
+
+async function loadProgramLogs(): Promise<ProgramLogEntry[]> {
+  const userId = getActiveUserId();
+  try {
+    const rows = await selectSql<any>(
+      `SELECT * FROM chinese_program_log WHERE user_id = ? ORDER BY log_date DESC, created_at DESC;`,
+      [userId]
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      log_date: r.log_date,
+      words_introduced: Number(r.words_introduced || 0),
+      words_reviewed: Number(r.words_reviewed || 0),
+      accuracy: Number(r.accuracy || 0),
+      duration_seconds: Number(r.duration_seconds || 0),
+      created_at: r.created_at || '',
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function compute7dAccuracy(logs: ProgramLogEntry[], day: string): { pct: number | null; reviewedTotal: number } {
+  const cutoff = addDaysISO(day, -6);
+  let weightedSum = 0;
+  let totalItems = 0;
+  for (const log of logs) {
+    if (log.log_date < cutoff || log.log_date > day) continue;
+    const count = log.words_introduced + log.words_reviewed;
+    if (count <= 0) continue;
+    weightedSum += log.accuracy * count;
+    totalItems += count;
+  }
+  return {
+    pct: totalItems > 0 ? Math.round((weightedSum / totalItems) * 100) : null,
+    reviewedTotal: totalItems,
+  };
+}
+
+/**
+ * Riwayat transparan Program Harian:
+ * - Kalender kehadiran hari demi hari (Aktif / Healing / Bolos) sejak mulai program.
+ * - Daftar kosakata yang dipelajari pada tiap tanggal (bisa dibuka & diulang kapan saja).
+ * - Daftar kosakata yang dilewati via Fast-Track (bisa ditarik ulang bila ada yang lupa).
+ * - Rata-rata akurasi 7 hari terakhir (kompas zona sweet-spot 80–90%).
+ */
+export async function getProgramTransparency(date?: string): Promise<ProgramTransparencyData> {
+  const day = date || todayISO();
+  const [settings, progress, logs] = await Promise.all([
+    loadSettings(),
+    loadAllProgress(),
+    loadProgramLogs(),
+  ]);
+
+  const sprint = normalizeHolidaySprint(settings.holiday_sprint);
+  const healingSet = new Set(sprint.healingDates);
+
+  // Kelompokkan kata dipelajari per tanggal vs kata yang di-Fast-Track
+  const wordsByDate = new Map<string, TrackedWordEntry[]>();
+  const fastTrackedWords: TrackedWordEntry[] = [];
+
+  for (const p of progress) {
+    const word = getCurriculumWord(p.id);
+    if (!word) continue;
+    if (isFastTrackedProgress(p)) {
+      fastTrackedWords.push({ word, progress: p });
+    } else if (p.introduced_on) {
+      const list = wordsByDate.get(p.introduced_on) || [];
+      list.push({ word, progress: p });
+      wordsByDate.set(p.introduced_on, list);
+    }
+  }
+
+  // Kelompokkan log sesi per tanggal
+  const logsByDate = new Map<string, ProgramLogEntry[]>();
+  for (const log of logs) {
+    const list = logsByDate.get(log.log_date) || [];
+    list.push(log);
+    logsByDate.set(log.log_date, list);
+  }
+
+  // Tentukan rentang tanggal (dari program_started_on atau tanggal log paling awal, maks 60 hari)
+  const earliestCandidates: string[] = [];
+  if (settings.program_started_on) earliestCandidates.push(settings.program_started_on);
+  for (const d of wordsByDate.keys()) earliestCandidates.push(d);
+  for (const d of logsByDate.keys()) earliestCandidates.push(d);
+  earliestCandidates.sort();
+
+  const minWindow = addDaysISO(day, -59);
+  const startDate =
+    earliestCandidates.length > 0
+      ? earliestCandidates[0] < minWindow
+        ? minWindow
+        : earliestCandidates[0]
+      : day;
+
+  const days: DailyHistoryDay[] = [];
+  let activeDaysCount = 0;
+  let healingDaysCount = 0;
+  let missedDaysCount = 0;
+
+  let cursor = day;
+  let guard = 0;
+  while (cursor >= startDate && guard < 62) {
+    const dayLogs = logsByDate.get(cursor) || [];
+    const learnedWords = wordsByDate.get(cursor) || [];
+    const isHealing = healingSet.has(cursor);
+
+    const wordsIntroducedFromLogs = dayLogs.reduce((a, b) => a + b.words_introduced, 0);
+    const wordsReviewedFromLogs = dayLogs.reduce((a, b) => a + b.words_reviewed, 0);
+    const durationSeconds = dayLogs.reduce((a, b) => a + b.duration_seconds, 0);
+
+    let accWeighted = 0;
+    let accTotal = 0;
+    for (const l of dayLogs) {
+      const cnt = l.words_introduced + l.words_reviewed;
+      if (cnt > 0) {
+        accWeighted += l.accuracy * cnt;
+        accTotal += cnt;
+      }
+    }
+    const accuracyPct = accTotal > 0 ? Math.round((accWeighted / accTotal) * 100) : null;
+
+    const hasActivity = dayLogs.length > 0 || learnedWords.length > 0;
+    let status: DayAttendanceStatus;
+    if (isHealing) {
+      status = 'healing';
+      healingDaysCount++;
+    } else if (hasActivity) {
+      status = 'active';
+      activeDaysCount++;
+    } else if (cursor === day) {
+      status = 'today_pending';
+    } else {
+      status = 'missed';
+      missedDaysCount++;
+    }
+
+    days.push({
+      date: cursor,
+      status,
+      sessionsCount: dayLogs.length,
+      wordsIntroducedCount: Math.max(learnedWords.length, wordsIntroducedFromLogs),
+      wordsReviewedCount: wordsReviewedFromLogs,
+      accuracyPct,
+      durationSeconds,
+      learnedWords,
+    });
+
+    cursor = addDaysISO(cursor, -1);
+    guard++;
+  }
+
+  const acc7d = compute7dAccuracy(logs, day);
+
+  return {
+    startedOn: settings.program_started_on,
+    days,
+    activeDaysCount,
+    healingDaysCount,
+    missedDaysCount,
+    accuracy7dPct: acc7d.pct,
+    reviewed7dTotal: acc7d.reviewedTotal,
+    fastTrackedWords,
+  };
+}
+
 // ── Ringkasan program ───────────────────────────────────────────────────
 
 export async function getProgramSummary(date?: string): Promise<ProgramSummary> {
   const day = date || todayISO();
-  const [settings, progress, curriculum] = await Promise.all([
+  const [settings, progress, curriculum, logs] = await Promise.all([
     loadSettings(),
     loadAllProgress(),
     Promise.resolve(getCurriculumOrder()),
+    loadProgramLogs(),
   ]);
 
   const sprint = normalizeHolidaySprint(settings.holiday_sprint);
@@ -812,6 +1029,7 @@ export async function getProgramSummary(date?: string): Promise<ProgramSummary> 
   const debtCount = dueRows.filter((p) => p.due_date < day).length;
   const dueTodayOnly = dueRows.length - debtCount;
   const progressById = new Map(progress.map((p) => [p.id, p]));
+  const acc7d = compute7dAccuracy(logs, day);
 
   const forecast = Array.from({ length: 7 }, (_, i) => {
     const d = addDaysISO(day, i);
@@ -856,5 +1074,6 @@ export async function getProgramSummary(date?: string): Promise<ProgramSummary> 
     isHealingToday: sprint.healingDates.includes(day),
     holidaySprint: sprint,
     levelProgress,
+    accuracy7dPct: acc7d.pct,
   };
 }
