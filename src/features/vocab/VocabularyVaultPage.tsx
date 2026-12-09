@@ -572,169 +572,176 @@ export function VocabularyVaultPage({
         </div>
       )}
 
-      {/* ── STROKE ORDER MODAL (Interactive Hanzi Animation) ── */}
+      {/* ── STROKE ORDER & RADICAL MODAL (Interactive Hanzi Animation) ── */}
       {strokeModalWord && (
         <div
-          className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
+          className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-in fade-in duration-200"
           onClick={handleCloseStrokeModal}
         >
           <div
-            className="w-full max-w-lg bg-[#FFFDF9] dark:bg-[#151E32] border border-zinc-300 dark:border-[#24324E] rounded-3xl p-5 sm:p-7 space-y-5 shadow-2xl relative animate-in zoom-in-95 duration-200 text-zinc-900 dark:text-zinc-100 my-auto"
-            style={{ boxShadow: '0 20px 50px -10px rgba(0, 0, 0, 0.4)' }}
+            className="w-full max-w-3xl bg-[#FFFDF9] dark:bg-[#151E32] border border-zinc-300 dark:border-[#24324E] rounded-3xl p-5 sm:p-6 space-y-5 shadow-2xl relative animate-in zoom-in-95 duration-200 text-zinc-900 dark:text-zinc-100 my-auto"
+            style={{ boxShadow: '0 24px 60px -12px rgba(0, 0, 0, 0.5)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Modal Header */}
-            <div className="flex items-start justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 pb-3">
-              <div className="flex items-center gap-2.5">
-                <span className="w-10 h-10 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-[#C0392B] dark:text-[#FB7185] border border-rose-300 dark:border-rose-800 flex items-center justify-center font-bold text-lg">
-                  笔
-                </span>
-                <div>
-                  <h3 className="font-serif text-lg font-bold text-zinc-900 dark:text-zinc-100 leading-tight">
-                    Urutan Goresan Aksara (笔顺)
-                  </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    Animasi goresan pena resmi standar Makemeahanzi
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleCloseStrokeModal}
-                className="w-8 h-8 rounded-full border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-[#1C2742] hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 font-bold cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Character Info Strip */}
-            <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-[#0B111E] border border-zinc-200 dark:border-[#24324E] flex items-center justify-between gap-3">
-              <div>
-                <span className="text-xs text-zinc-400 block font-bold">Kosakata:</span>
-                <span className="font-serif text-xl font-bold text-[#C0392B] dark:text-[#FB7185]">
+            {/* Top Bar: Langsung Hanzi + Pinyin + Audio + Close (tanpa header logo merah) */}
+            <div className="flex items-center justify-between gap-3 border-b border-zinc-200 dark:border-[#24324E] pb-4">
+              <div className="flex items-baseline gap-3 flex-wrap min-w-0">
+                <span className="font-serif text-3xl sm:text-4xl font-black text-zinc-900 dark:text-white tracking-wide">
                   {strokeModalWord.hanzi}
                 </span>
-                <span className="font-mono text-xs font-bold text-indigo-700 dark:text-indigo-400 ml-2">
-                  [{strokeModalWord.pinyin}]
+                <span className="font-mono text-sm sm:text-base font-bold text-indigo-600 dark:text-indigo-400">
+                  {strokeModalWord.pinyin}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 dark:bg-rose-950/60 text-[#C0392B] dark:text-[#FB7185] border border-rose-200 dark:border-rose-900">
+                  HSK {strokeModalWord.level}
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => speakHanzi(strokeModalWord.hanzi)}
-                  className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#1C2742] border border-zinc-200 dark:border-[#2D3D60] text-zinc-700 dark:text-zinc-200 hover:text-[#C0392B] text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  className="px-3.5 py-2 rounded-xl bg-zinc-100 dark:bg-[#1C2742] border border-zinc-200 dark:border-[#2D3D60] text-zinc-700 dark:text-zinc-200 hover:text-[#C0392B] dark:hover:text-[#FB7185] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
                 >
-                  <Volume2 className="w-3.5 h-3.5" /> Putar
+                  <Volume2 className="w-4 h-4" /> Putar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCloseStrokeModal}
+                  aria-label="Tutup popup"
+                  className="w-9 h-9 rounded-xl border border-zinc-200 dark:border-[#2D3D60] bg-white dark:bg-[#1C2742] hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center text-zinc-500 dark:text-zinc-300 font-bold cursor-pointer transition"
+                >
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            {/* Multi-Character Tab Switcher (if word has >1 character, e.g. 学习) */}
-            {wordChars.length > 1 && (
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider block">
-                  Pilih Karakter untuk Dilihat Goresannya:
-                </span>
-                <div className="flex items-center gap-2">
-                  {wordChars.map((ch, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        clickTick(sound);
-                        setActiveCharIndex(idx);
-                      }}
-                      className={`px-4 py-2 rounded-2xl font-serif text-lg font-bold border transition-all cursor-pointer flex-1 ${
-                        activeCharIndex === idx
-                          ? 'bg-[#C0392B] text-white border-[#A93226] shadow-sm'
-                          : 'bg-white dark:bg-[#1C2742] text-zinc-700 dark:text-zinc-200 border-zinc-200 dark:border-[#2D3D60] hover:bg-zinc-50'
-                      }`}
-                    >
-                      {ch} <span className="text-xs font-sans opacity-80">(Karakter {idx + 1})</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Stroke Order Visualizer Canvas */}
-            <div className="flex flex-col items-center justify-center p-4 bg-zinc-50/50 dark:bg-[#0B111E] rounded-3xl border border-zinc-200 dark:border-[#24324E]">
-              {activeChar && (
-                <StrokeOrderViewer
-                  character={activeChar}
-                  pinyin={activeBreakdown?.pinyin || strokeModalWord.pinyin}
-                  meaning={meaningOf(strokeModalWord)}
-                />
-              )}
-            </div>
-
-            {/* Minimalist Radical & Structure Strip (untuk karakter aktif) */}
-            {activeBreakdown ? (
-              <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-[#0B111E] border border-zinc-200 dark:border-[#24324E] space-y-2 text-xs">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-zinc-400 font-semibold">Radikal {activeBreakdown.char}:</span>
-                    <span className="font-serif text-sm font-bold text-[#C0392B] dark:text-[#FB7185]">
-                      {activeBreakdown.mainRadical.glyph}
-                      {activeBreakdown.mainRadical.glyph !== activeBreakdown.mainRadical.canonical
-                        ? ` (${activeBreakdown.mainRadical.canonical})`
-                        : ''}
-                    </span>
-                    <span className="text-zinc-700 dark:text-zinc-300 font-semibold">
-                      · {activeBreakdown.mainRadical.meaning}
-                    </span>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-200/70 dark:bg-[#1C2742] text-zinc-600 dark:text-zinc-300">
-                    {activeBreakdown.etymologyLabel}
-                  </span>
-                </div>
-
-                {activeBreakdown.components.length > 0 && (
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[11px] text-zinc-400">{activeBreakdown.structureLabel}:</span>
-                    {activeBreakdown.components.map((comp, ci) => (
-                      <span
-                        key={`${comp.glyph}_${ci}`}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] bg-white dark:bg-[#151E32] border border-zinc-200 dark:border-[#2D3D60] text-zinc-700 dark:text-zinc-200"
+            {/* Body: 2 kolom lega di desktop (Kiri: Goresan, Kanan: Arti Mencolok + Radikal) */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+              {/* Kolom Kiri: Switcher karakter + Canvas Goresan */}
+              <div className="md:col-span-6 space-y-3">
+                {wordChars.length > 1 && (
+                  <div className="flex items-center gap-2">
+                    {wordChars.map((ch, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          clickTick(sound);
+                          setActiveCharIndex(idx);
+                        }}
+                        className={`px-3 py-2 rounded-xl font-serif text-base font-bold border transition-all cursor-pointer flex-1 flex items-center justify-center gap-1.5 ${
+                          activeCharIndex === idx
+                            ? 'bg-[#C0392B] text-white border-[#A93226] shadow-xs'
+                            : 'bg-white dark:bg-[#1C2742] text-zinc-700 dark:text-zinc-200 border-zinc-200 dark:border-[#2D3D60] hover:bg-zinc-50 dark:hover:bg-[#253252]'
+                        }`}
                       >
-                        <strong className="font-serif">{comp.glyph}</strong>
-                        <span className="text-zinc-500 dark:text-zinc-400">{comp.label}</span>
-                      </span>
+                        <span className="text-lg">{ch}</span>
+                        <span className="text-[11px] font-sans opacity-80">#{idx + 1}</span>
+                      </button>
                     ))}
                   </div>
                 )}
 
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                  {activeBreakdown.memoryTip}
-                </p>
-              </div>
-            ) : fallbackRadicals.length > 0 ? (
-              <div className="px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-[#0B111E] border border-zinc-200 dark:border-[#24324E] flex items-center gap-2 flex-wrap text-xs">
-                <span className="text-zinc-400 font-semibold">Radikal {activeChar}:</span>
-                {fallbackRadicals.map((r) => (
-                  <span
-                    key={r.id}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-[#151E32] border border-zinc-200 dark:border-[#2D3D60] text-zinc-700 dark:text-zinc-200 text-[11px]"
-                  >
-                    <strong className="font-serif text-[#C0392B] dark:text-[#FB7185]">{r.radical}</strong>
-                    <span>{r.meaning}</span>
-                  </span>
-                ))}
-              </div>
-            ) : null}
-
-            {/* Meaning Dan Details Footer */}
-            <div className="space-y-1 text-center">
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                <b>Arti:</b> {meaningOf(strokeModalWord)}
-              </div>
-              {strokeModalWord.meanEn?.length > 0 && (
-                <div className="text-[11px] text-zinc-400 dark:text-zinc-500 italic">
-                  Inggris: {strokeModalWord.meanEn.slice(0, 3).join(', ')}
+                <div className="flex flex-col items-center justify-center p-3 bg-zinc-50/70 dark:bg-[#0B111E] rounded-2xl border border-zinc-200 dark:border-[#24324E]">
+                  {activeChar && (
+                    <StrokeOrderViewer
+                      character={activeChar}
+                      pinyin={activeBreakdown?.pinyin || strokeModalWord.pinyin}
+                      meaning={meaningOf(strokeModalWord)}
+                    />
+                  )}
                 </div>
-              )}
+              </div>
+
+              {/* Kolom Kanan: Arti Utama (mencolok) + Penjelasan Radikal lega */}
+              <div className="md:col-span-6 space-y-4">
+                {/* Arti Mencolok */}
+                <div className="p-4 sm:p-5 rounded-2xl bg-rose-50/70 dark:bg-rose-950/25 border border-rose-200/80 dark:border-rose-900/60 space-y-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#C0392B] dark:text-[#FB7185] block">
+                    Arti Kosakata
+                  </span>
+                  <p className="text-lg sm:text-xl font-extrabold text-zinc-900 dark:text-white leading-snug">
+                    {meaningOf(strokeModalWord)}
+                  </p>
+                  {strokeModalWord.meanEn?.length > 0 && (
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 pt-0.5">
+                      EN: {strokeModalWord.meanEn.slice(0, 3).join(', ')}
+                    </p>
+                  )}
+                </div>
+
+                {/* Penjelasan Radikal & Tips Mengingat (lega, ukuran huruf nyaman dibaca) */}
+                {activeBreakdown ? (
+                  <div className="p-4 sm:p-5 rounded-2xl bg-zinc-50 dark:bg-[#0B111E] border border-zinc-200 dark:border-[#24324E] space-y-3.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                        Radikal Karakter {activeBreakdown.char}
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-200/70 dark:bg-[#1C2742] text-zinc-700 dark:text-zinc-200">
+                        {activeBreakdown.etymologyLabel}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-2xl bg-white dark:bg-[#151E32] border border-zinc-200 dark:border-[#2D3D60] flex items-center justify-center font-serif text-2xl font-black text-[#C0392B] dark:text-[#FB7185] shrink-0">
+                        {activeBreakdown.mainRadical.glyph}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm sm:text-base font-bold text-zinc-900 dark:text-white leading-tight">
+                          {activeBreakdown.mainRadical.meaning}
+                        </div>
+                        <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                          {activeBreakdown.mainRadical.glyph !== activeBreakdown.mainRadical.canonical
+                            ? `Varian dari ${activeBreakdown.mainRadical.canonical} · `
+                            : ''}
+                          {activeBreakdown.mainRadical.pinyin}
+                        </div>
+                      </div>
+                    </div>
+
+                    {activeBreakdown.components.length > 0 && (
+                      <div className="space-y-1.5 pt-1 border-t border-zinc-200/70 dark:border-[#24324E]">
+                        <span className="text-xs text-zinc-400 font-medium block">
+                          Struktur {activeBreakdown.structureLabel}:
+                        </span>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {activeBreakdown.components.map((comp, ci) => (
+                            <span
+                              key={`${comp.glyph}_${ci}`}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs bg-white dark:bg-[#151E32] border border-zinc-200 dark:border-[#2D3D60] text-zinc-800 dark:text-zinc-100"
+                            >
+                              <strong className="font-serif text-sm">{comp.glyph}</strong>
+                              <span className="text-zinc-500 dark:text-zinc-400">{comp.label}</span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="p-3 rounded-xl bg-white dark:bg-[#151E32] border border-zinc-200/80 dark:border-[#2D3D60] text-xs sm:text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed">
+                      {activeBreakdown.memoryTip}
+                    </div>
+                  </div>
+                ) : fallbackRadicals.length > 0 ? (
+                  <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#0B111E] border border-zinc-200 dark:border-[#24324E] space-y-2.5">
+                    <span className="text-xs font-bold uppercase tracking-wider text-zinc-400 block">
+                      Radikal Karakter {activeChar}
+                    </span>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {fallbackRadicals.map((r) => (
+                        <span
+                          key={r.id}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#151E32] border border-zinc-200 dark:border-[#2D3D60] text-zinc-800 dark:text-zinc-100 text-xs sm:text-sm"
+                        >
+                          <strong className="font-serif text-base text-[#C0392B] dark:text-[#FB7185]">{r.radical}</strong>
+                          <span>{r.meaning}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
             </div>
           </div>
         </div>
