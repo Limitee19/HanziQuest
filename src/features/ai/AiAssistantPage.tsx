@@ -20,6 +20,7 @@ import { ConfirmDeleteModal } from '@/components/ui/ConfirmDeleteModal';
 import { AIMessage, AISettings } from '@/services/ai/aiTypes';
 import { MicRecorder, transcribeAudio, isTtsSupported, speakText, stopSpeaking } from '@/services/ai/speechService';
 import { fetchAISettings, saveAISettings, processGeneralChatTurn, activeModelFor } from '@/services/ai/aiService';
+import { scopedPrefKey } from '@/services/auth/accountScope';
 import { clickTick } from '@/lib/fx';
 import { usePrefs } from '@/lib/prefs';
 
@@ -55,7 +56,7 @@ const STORAGE_KEY_PREFIX = 'omnilife_ai_chat_';
 
 function loadMessagesFromStorage(mode: 'general'): AIMessage[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY_PREFIX + mode);
+    const raw = localStorage.getItem(scopedPrefKey(STORAGE_KEY_PREFIX + mode));
     if (!raw) return [];
     return JSON.parse(raw) as AIMessage[];
   } catch {
@@ -66,7 +67,7 @@ function loadMessagesFromStorage(mode: 'general'): AIMessage[] {
 function saveMessagesToStorage(mode: 'general', msgs: AIMessage[]) {
   try {
     const trimmed = msgs.slice(-60);
-    localStorage.setItem(STORAGE_KEY_PREFIX + mode, JSON.stringify(trimmed));
+    localStorage.setItem(scopedPrefKey(STORAGE_KEY_PREFIX + mode), JSON.stringify(trimmed));
   } catch {}
 }
 

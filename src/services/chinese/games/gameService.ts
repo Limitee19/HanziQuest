@@ -7,6 +7,7 @@
 // salah (untuk pembobotan Time Attack).
 // ====================================================================
 import { FULL_HSK_DATASET } from '@/services/chinese/chineseDataset';
+import { scopedPrefKey } from '@/services/auth/accountScope';
 
 // ── Tipe ────────────────────────────────────────────────────────────────
 
@@ -123,7 +124,7 @@ export function pickWeighted<T>(items: readonly T[], weightOf: (item: T) => numb
 const BEST_KEY_PREFIX = 'omnilife_game_best_v1:';
 
 function bestKey(game: GameId, variant: string): string {
-  return `${BEST_KEY_PREFIX}${game}:${variant}`;
+  return scopedPrefKey(`${BEST_KEY_PREFIX}${game}:${variant}`);
 }
 
 export function loadBest(game: GameId, variant: string): BestRecord | null {
@@ -175,7 +176,7 @@ interface WeakEntry {
 
 function loadWeakMap(): Record<string, WeakEntry> {
   try {
-    const raw = localStorage.getItem(WEAK_KEY);
+    const raw = localStorage.getItem(scopedPrefKey(WEAK_KEY));
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? (parsed as Record<string, WeakEntry>) : {};
@@ -187,7 +188,7 @@ function loadWeakMap(): Record<string, WeakEntry> {
 
 function persistWeakMap(map: Record<string, WeakEntry>): void {
   try {
-    localStorage.setItem(WEAK_KEY, JSON.stringify(map));
+    localStorage.setItem(scopedPrefKey(WEAK_KEY), JSON.stringify(map));
   } catch (err) {
     console.warn('Gagal menyimpan peta kata lemah:', err);
   }

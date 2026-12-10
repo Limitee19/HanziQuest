@@ -41,6 +41,7 @@ import {
   manualFullPullWithCooldown,
   migrateLocalDataToSupabase,
 } from '@/services/sync/syncService';
+import { syncProgramFromCloud } from '@/services/chinese/program/programService';
 
 interface ChineseLearningPageProps {
   onOpenVocabWord?: (hanzi: string) => void;
@@ -114,6 +115,7 @@ export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProp
       await pushPendingChanges();
       await migrateLocalDataToSupabase();
       const pullRes = await manualFullPullWithCooldown();
+      await syncProgramFromCloud(true);
       await loadData();
       setSyncNotice(pullRes.message || 'Sinkronisasi Cloud Berhasil!');
       setTimeout(() => setSyncNotice(null), 5000);

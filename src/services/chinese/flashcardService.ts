@@ -4,6 +4,7 @@ import { resolveCardMedia, resolveAudioUrls } from './ankiMedia';
 import { pinyinSyllablesMatch } from './pinyinEngine';
 import { repairMixedTranslation } from './ankiTranslation';
 import { recordStudyActivity, fetchStudyStreak } from '../study/streakService';
+import { getActiveUserId } from '@/services/auth/classAuthService';
 
 // FIX-E: deklarasi kanal invoke internal Tauri (desktop/Android) sebagai global
 // typed — akses window.__TAURI_INTERNALS__.invoke tanpa inline cast.
@@ -447,8 +448,15 @@ export function calculateIntervalPreviews(card: FlashcardItem): ReviewSchedulePr
  */
 export async function fetchDecks(): Promise<DeckItem[]> {
   try {
-    const rawDecks = await selectSql<any>(`SELECT * FROM learning_decks WHERE status = 'active' ORDER BY name ASC;`);
-    const allCards = await selectSql<any>(`SELECT id, deck_id, study_status, next_review_at FROM flashcard_cards;`);
+    const uid = getActiveUserId();
+    const rawDecks = await selectSql<any>(
+      `SELECT * FROM learning_decks WHERE status = 'active' AND user_id = ? ORDER BY name ASC;`,
+      [uid]
+    );
+    const allCards = await selectSql<any>(
+      `SELECT id, deck_id, study_status, next_review_at FROM flashcard_cards WHERE user_id = ?;`,
+      [uid]
+    );
 
     const now = new Date();
     now.setHours(23, 59, 59, 999);
@@ -535,8 +543,12 @@ export interface StudyQueueOptions {
  */
 export async function fetchDeckStudyQueue(deckId: string, maxNew: number = 20, maxReview: number = 50, options?: StudyQueueOptions): Promise<FlashcardItem[]> {
   try {
-    // Get all deck IDs including subdecks
-    const allDecks = await selectSql<any>(`SELECT id, parent_deck_id FROM learning_decks WHERE status = 'active';`);
+    const uid = getActiveUserId();
+    // Get all deck IDs including subdecks (scoped to active account)
+    const allDecks = await selectSql<any>(
+      `SELECT id, parent_deck_id FROM learning_decks WHERE status = 'active' AND user_id = ?;`,
+      [uid]
+    );
     const targetDeckIds = new Set<string>([deckId]);
 
     // Add child decks
@@ -553,8 +565,8 @@ export async function fetchDeckStudyQueue(deckId: string, maxNew: number = 20, m
 
     const placeholders = Array.from(targetDeckIds).map(() => '?').join(',');
     const cards = await selectSql<any>(
-      `SELECT * FROM flashcard_cards WHERE deck_id IN (${placeholders}) ORDER BY created_at ASC;`,
-      Array.from(targetDeckIds)
+      `SELECT * FROM flashcard_cards WHERE user_id = ? AND deck_id IN (${placeholders}) ORDER BY created_at ASC;`,
+      [uid, ...Array.from(targetDeckIds)]
     );
 
     const now = new Date();
@@ -645,7 +657,11 @@ export async function fetchDeckStudyQueue(deckId: string, maxNew: number = 20, m
  * 3. Process Card Review Rating with Anki SRS Algorithm
  */
 export async function rateCard(cardId: string, rating: ReviewRating): Promise<FlashcardItem> {
-  const rows = await selectSql<any>(`SELECT * FROM flashcard_cards WHERE id = ? LIMIT 1;`, [cardId]);
+  const uid = getActiveUserId();
+  const rows = await selectSql<any>(
+    `SELECT * FROM flashcard_cards WHERE id = ? AND user_id = ? LIMIT 1;`,
+    [cardId, uid]
+  );
   if (!rows || rows.length === 0) {
     throw new Error('Kartu tidak ditemukan.');
   }
@@ -694,7 +710,7 @@ export async function rateCard(cardId: string, rating: ReviewRating): Promise<Fl
   await executeSql(
     `UPDATE flashcard_cards 
      SET study_status = ?, interval_days = ?, ease_factor = ?, repetitions = ?, lapses = ?, last_reviewed_at = ?, next_review_at = ?, updated_at = ?
-     WHERE id = ?;`,
+     WHERE id = ? AND user_id = ?;`,
     [
       studyStatus,
       intervalDays,
@@ -705,11 +721,13 @@ export async function rateCard(cardId: string, rating: ReviewRating): Promise<Fl
       nextReviewAt,
       nowIso,
       cardId,
+      uid,
     ]
   );
 
   autoSyncRecordToSupabase('flashcard_cards', {
     id: cardId,
+    user_id: uid,
     study_status: studyStatus,
     interval_days: intervalDays,
     ease_factor: easeFactor,
@@ -752,17 +770,19 @@ export async function rateCard(cardId: string, rating: ReviewRating): Promise<Fl
  * 4. Create New Native Deck
  */
 export async function createDeck(name: string, parentDeckId?: string): Promise<DeckItem> {
+  const uid = getActiveUserId();
   const id = `deck_native_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
   const now = new Date().toISOString();
 
   await executeSql(
-    `INSERT INTO learning_decks (id, owner_id, name, parent_deck_id, source, card_count, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
-    [id, 'usr_local_default', name.trim(), parentDeckId || null, 'native', 0, 'active', now, now]
+    `INSERT INTO learning_decks (id, owner_id, user_id, name, parent_deck_id, source, card_count, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+    [id, uid, uid, name.trim(), parentDeckId || null, 'native', 0, 'active', now, now]
   );
 
   autoSyncRecordToSupabase('learning_decks', {
     id,
+    user_id: uid,
     name: name.trim(),
     parent_deck_id: parentDeckId || null,
     source: 'native',
@@ -793,9 +813,10 @@ export async function createDeck(name: string, parentDeckId?: string): Promise<D
  * 5. Delete Deck and its associated cards
  */
 export async function deleteDeck(deckId: string): Promise<void> {
-  await executeSql(`DELETE FROM flashcard_cards WHERE deck_id = ?;`, [deckId]);
-  await executeSql(`DELETE FROM flashcard_notes WHERE deck_id = ?;`, [deckId]);
-  await executeSql(`DELETE FROM learning_decks WHERE id = ?;`, [deckId]);
+  const uid = getActiveUserId();
+  await executeSql(`DELETE FROM flashcard_cards WHERE deck_id = ? AND user_id = ?;`, [deckId, uid]);
+  await executeSql(`DELETE FROM flashcard_notes WHERE deck_id = ? AND user_id = ?;`, [deckId, uid]);
+  await executeSql(`DELETE FROM learning_decks WHERE id = ? AND user_id = ?;`, [deckId, uid]);
 }
 
 /**
@@ -807,15 +828,17 @@ export async function createCard(
   backContent: string,
   cardType: 'basic' | 'reversed' | 'cloze' = 'basic'
 ): Promise<FlashcardItem> {
+  const uid = getActiveUserId();
   const noteId = `fn_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
   const cardId = `fc_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
   const now = new Date().toISOString();
 
   await executeSql(
-    `INSERT INTO flashcard_notes (id, deck_id, source_note_identifier, note_type_name, fields, tags, import_status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+    `INSERT INTO flashcard_notes (id, user_id, deck_id, source_note_identifier, note_type_name, fields, tags, import_status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
     [
       noteId,
+      uid,
       deckId,
       noteId,
       cardType === 'cloze' ? 'Cloze' : 'Basic',
@@ -828,10 +851,11 @@ export async function createCard(
   );
 
   await executeSql(
-    `INSERT INTO flashcard_cards (id, note_id, deck_id, source_card_ordinal, card_type, front_content, back_content, study_status, interval_days, ease_factor, repetitions, lapses, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+    `INSERT INTO flashcard_cards (id, user_id, note_id, deck_id, source_card_ordinal, card_type, front_content, back_content, study_status, interval_days, ease_factor, repetitions, lapses, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
     [
       cardId,
+      uid,
       noteId,
       deckId,
       0,
@@ -849,7 +873,7 @@ export async function createCard(
   );
 
   // Update card count in deck
-  await executeSql(`UPDATE learning_decks SET card_count = card_count + 1, updated_at = ? WHERE id = ?;`, [now, deckId]);
+  await executeSql(`UPDATE learning_decks SET card_count = card_count + 1, updated_at = ? WHERE id = ? AND user_id = ?;`, [now, deckId, uid]);
 
   return {
     id: cardId,
@@ -882,13 +906,14 @@ export async function fetchAllLearnedCards(filters?: {
   status?: string;
   search?: string;
 }): Promise<LearnedCardItem[]> {
+  const uid = getActiveUserId();
   let query = `
     SELECT c.*, d.name as deck_name 
     FROM flashcard_cards c
     LEFT JOIN learning_decks d ON c.deck_id = d.id
-    WHERE 1=1
+    WHERE c.user_id = ?
   `;
-  const params: any[] = [];
+  const params: any[] = [uid];
 
   if (filters?.deckId && filters.deckId !== 'all') {
     query += ` AND c.deck_id = ?`;
@@ -981,23 +1006,26 @@ export interface AnkiLearningOverview {
  * 8. Fetch Overview Stats for Dashboard
  */
 export async function fetchAnkiLearningOverviewStats(): Promise<AnkiLearningOverview> {
+  const uid = getActiveUserId();
   const [deckRows, cardRows, dueRows, reviewStats] = await Promise.all([
-    selectSql<any>(`SELECT COUNT(*) as count FROM learning_decks WHERE status = 'active';`),
+    selectSql<any>(`SELECT COUNT(*) as count FROM learning_decks WHERE status = 'active' AND user_id = ?;`, [uid]),
     selectSql<any>(`
       SELECT 
         COUNT(*) as total,
         SUM(CASE WHEN study_status = 'not_started' THEN 1 ELSE 0 END) as new_count,
         SUM(CASE WHEN study_status = 'learning' THEN 1 ELSE 0 END) as learn_count,
         SUM(CASE WHEN study_status = 'mastered' THEN 1 ELSE 0 END) as mastered_count
-      FROM flashcard_cards;
-    `),
+      FROM flashcard_cards
+      WHERE user_id = ?;
+    `, [uid]),
     selectSql<any>(`
       SELECT COUNT(*) as due_count 
       FROM flashcard_cards 
-      WHERE study_status IN ('learning', 'review') 
+      WHERE user_id = ?
+        AND study_status IN ('learning', 'review') 
         AND (next_review_at IS NULL OR next_review_at <= datetime('now'));
-    `),
-    selectSql<any>(`SELECT SUM(repetitions) as total_reps FROM flashcard_cards;`),
+    `, [uid]),
+    selectSql<any>(`SELECT SUM(repetitions) as total_reps FROM flashcard_cards WHERE user_id = ?;`, [uid]),
   ]);
 
   const totalDecks = deckRows[0]?.count || 0;

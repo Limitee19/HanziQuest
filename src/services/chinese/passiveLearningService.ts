@@ -1,6 +1,7 @@
 import { FULL_HSK_DATASET } from './dataset';
 import { ChineseWord } from './dataset/types';
 import { chineseAudioPlayer } from './chineseAudioPlayer';
+import { scopedPrefKey } from '@/services/auth/accountScope';
 
 /**
  * passiveLearningService — MESIN BELAJAR PASIF.
@@ -86,7 +87,7 @@ const STATS_KEY = 'omnilife.passiveLearning.stats';
 
 export function loadPassiveSettings(): PassiveSettings {
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
+    const raw = localStorage.getItem(scopedPrefKey(SETTINGS_KEY));
     if (!raw) return { ...PASSIVE_DEFAULT_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<PassiveSettings>;
     const merged: PassiveSettings = { ...PASSIVE_DEFAULT_SETTINGS, ...parsed };
@@ -101,7 +102,7 @@ export function loadPassiveSettings(): PassiveSettings {
 
 export function savePassiveSettings(s: PassiveSettings): void {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    localStorage.setItem(scopedPrefKey(SETTINGS_KEY), JSON.stringify(s));
   } catch {
     /* abaikan */
   }
@@ -116,7 +117,7 @@ export type PassiveStats = Record<string, PassiveDayStat>; // 'YYYY-MM-DD' → s
 
 export function loadPassiveStats(): PassiveStats {
   try {
-    const raw = localStorage.getItem(STATS_KEY);
+    const raw = localStorage.getItem(scopedPrefKey(STATS_KEY));
     return raw ? (JSON.parse(raw) as PassiveStats) : {};
   } catch {
     return {};
@@ -1123,7 +1124,7 @@ class PassiveLearningEngine {
       const key = todayKey();
       const prev = stats[key] || { sec: 0, items: 0 };
       stats[key] = { sec: prev.sec + dSec, items: prev.items + dItems };
-      localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+      localStorage.setItem(scopedPrefKey(STATS_KEY), JSON.stringify(stats));
     } catch {
       /* abaikan */
     }

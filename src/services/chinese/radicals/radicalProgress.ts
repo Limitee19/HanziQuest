@@ -1,10 +1,11 @@
 import { executeSql, selectSql } from '@/db/client';
+import { getActiveUserId } from '@/services/auth/classAuthService';
 
 /**
- * Preferensi Dan progres fitur Radikal.
- * ─────────────────────────────────────────────
- * Disimpan di tabel `app_metadata` (ikut tersinkron ke Supabase), sehingga
- * pilihan mode dan progres kuis tidak reset antar sesi maupun antar device.
+ * Preferensi Dan progres fitur Radikal (terisolasi per akun via suffix `__${uid}`).
+ * ──────────────────────────────────────────────────────────────────────────────
+ * Disimpan di tabel `app_metadata` dengan key berprefiks akun aktif agar
+ * progres kuis & SRS radikal tiap pengguna tidak saling tercampur.
  */
 
 export type RadicalIndexMode = 'strokes' | 'learning';
@@ -14,23 +15,28 @@ const QUIZ_KEY = 'radical_quiz_unlocked';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 
+function scopedMetaKey(base: string): string {
+  return `${base}__${getActiveUserId()}`;
+}
+
 async function readMeta(key: string): Promise<string | null> {
   const rows = await selectSql<{ value: string }>(
     `SELECT value FROM app_metadata WHERE key = ? LIMIT 1;`,
-    [key]
+    [scopedMetaKey(key)]
   );
   return rows && rows.length > 0 ? rows[0].value : null;
 }
 
 async function upsertMeta(key: string, value: string): Promise<void> {
   const now = new Date().toISOString();
-  const existing = await selectSql<any>(`SELECT key FROM app_metadata WHERE key = ? LIMIT 1;`, [key]);
+  const finalKey = scopedMetaKey(key);
+  const existing = await selectSql<any>(`SELECT key FROM app_metadata WHERE key = ? LIMIT 1;`, [finalKey]);
   if (existing && existing.length > 0) {
-    await executeSql(`UPDATE app_metadata SET value = ?, updated_at = ? WHERE key = ?;`, [value, now, key]);
+    await executeSql(`UPDATE app_metadata SET value = ?, updated_at = ? WHERE key = ?;`, [value, now, finalKey]);
   } else {
     await executeSql(
       `INSERT INTO app_metadata (key, value, created_at, updated_at) VALUES (?, ?, ?, ?);`,
-      [key, value, now, now]
+      [finalKey, value, now, now]
     );
   }
 }
@@ -76,9 +82,11 @@ export async function saveQuizUnlockedTier(tier: number): Promise<void> {
  */
 export async function getMasteredHanziSet(): Promise<Set<string>> {
   const out = new Set<string>();
+  const uid = getActiveUserId();
   try {
     const rows = await selectSql<{ front_content: string; back_content: string }>(
-      `SELECT front_content, back_content FROM flashcard_cards WHERE study_status = 'mastered';`
+      `SELECT front_content, back_content FROM flashcard_cards WHERE study_status = 'mastered' AND user_id = ?;`,
+      [uid]
     );
     for (const row of rows) {
       for (const text of [row.front_content, row.back_content]) {

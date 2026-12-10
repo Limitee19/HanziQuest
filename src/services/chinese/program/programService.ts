@@ -19,7 +19,7 @@ import type { ChineseWord } from '@/services/chinese/chineseDataset';
 import type { GameSentence } from '@/services/chinese/games/gameService';
 import { tokenizeSentence } from '@/services/chinese/games/gameService';
 import { getCurriculumByLevel, getCurriculumOrder, getCurriculumWord } from './curriculumOrder';
-import { getActiveUserId } from '@/services/auth/classAuthService';
+import { getActiveUser, getActiveUserId } from '@/services/auth/classAuthService';
 import { rawIdFromScopedRowId, scopedPrefKey, scopedRowId } from '@/services/auth/accountScope';
 import { supabase } from '@/services/sync/supabaseClient';
 import { recordStudyActivity } from '@/services/study/streakService';
@@ -236,6 +236,162 @@ function normalizeHolidaySprint(raw?: Partial<HolidaySprintSettings> | null): Ho
 
 const SETTINGS_LOCAL_BASE = 'omnilife_program_settings';
 const SETTINGS_CLOUD_SNAPSHOT_KEY = '__program_settings';
+const PROGRESS_CLOUD_SNAPSHOT_KEY = '__program_progress_v1';
+const LOGS_CLOUD_SNAPSHOT_KEY = '__program_logs_v1';
+
+// ── Sinkronisasi Cloud Program Harian per-akun (via student_quest_meta) ──
+
+const cloudPulledForUser = new Set<string>();
+let cloudPushTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Dorong snapshot progres & log Program Harian milik akun aktif ke cloud (debounced). */
+function scheduleProgramDataPush(immediate = false): void {
+  const userId = getActiveUserId();
+  if (!supabase || userId === 'usr_guest') return;
+
+  const run = async () => {
+    try {
+      const [progress, logs, settings] = await Promise.all([
+        loadAllProgressRaw(userId),
+        loadProgramLogsRaw(userId),
+        loadSettings(),
+      ]);
+      const compactProgress = progress.map((p) => ({
+        id: p.id,
+        o: p.order_index,
+        s: p.stage,
+        i: p.interval_days,
+        d: p.due_date,
+        st: p.streak,
+        l: p.lapses,
+        in: p.introduced_on,
+        lr: p.last_reviewed_at,
+      }));
+      const compactLogs = logs.slice(0, 90).map((l) => ({
+        id: l.id,
+        dt: l.log_date,
+        wi: l.words_introduced,
+        wr: l.words_reviewed,
+        a: l.accuracy,
+        sec: l.duration_seconds,
+        c: l.created_at,
+      }));
+
+      const { data } = await supabase!
+        .from('student_quest_meta')
+        .select('mnemonic_notes')
+        .eq('user_id', userId)
+        .maybeSingle();
+      const notes: Record<string, any> = { ...(data?.mnemonic_notes || {}) };
+      notes[SETTINGS_CLOUD_SNAPSHOT_KEY] = { ...settings, snapshot_at: Date.now() };
+      notes[PROGRESS_CLOUD_SNAPSHOT_KEY] = compactProgress;
+      notes[LOGS_CLOUD_SNAPSHOT_KEY] = compactLogs;
+
+      await supabase!.from('student_quest_meta').upsert({
+        user_id: userId,
+        mnemonic_notes: notes,
+        updated_at: Date.now(),
+      });
+    } catch {}
+  };
+
+  if (cloudPushTimer) {
+    clearTimeout(cloudPushTimer);
+    cloudPushTimer = null;
+  }
+  if (immediate) {
+    void run();
+  } else {
+    cloudPushTimer = setTimeout(() => {
+      cloudPushTimer = null;
+      void run();
+    }, 1800);
+  }
+}
+
+/** Tarik & gabungkan progres + log Program Harian milik akun aktif dari cloud (sekali per sesi). */
+export async function syncProgramFromCloud(force = false): Promise<void> {
+  const userId = getActiveUserId();
+  if (!supabase || userId === 'usr_guest') return;
+  if (!force && cloudPulledForUser.has(userId)) return;
+  cloudPulledForUser.add(userId);
+
+  try {
+    const { data } = await supabase
+      .from('student_quest_meta')
+      .select('mnemonic_notes')
+      .eq('user_id', userId)
+      .maybeSingle();
+    const notes = data?.mnemonic_notes;
+    if (!notes || typeof notes !== 'object') return;
+
+    const now = new Date().toISOString();
+
+    // 1) Merge progress rows (pertahankan yg lebih baru atau graduated)
+    const cloudProgress = notes[PROGRESS_CLOUD_SNAPSHOT_KEY];
+    if (Array.isArray(cloudProgress) && cloudProgress.length > 0) {
+      const localRows = await loadAllProgressRaw(userId);
+      const localById = new Map(localRows.map((r) => [r.id, r]));
+
+      for (const cp of cloudProgress) {
+        if (!cp?.id) continue;
+        const local = localById.get(cp.id);
+        const cloudReviewTs = cp.lr ? Date.parse(cp.lr) || 0 : 0;
+        const localReviewTs = local?.last_reviewed_at ? Date.parse(local.last_reviewed_at) || 0 : 0;
+        const shouldTakeCloud =
+          !local ||
+          cloudReviewTs > localReviewTs ||
+          (cp.d === GRADUATED_DUE && local.due_date !== GRADUATED_DUE && cloudReviewTs >= localReviewTs);
+
+        if (shouldTakeCloud) {
+          await executeSql(
+            `INSERT OR REPLACE INTO chinese_program_progress
+             (id, user_id, word_id, order_index, stage, interval_days, due_date, streak, lapses, introduced_on, last_reviewed_at, source, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'program', ?, ?);`,
+            [
+              scopedRowId(cp.id, userId),
+              userId,
+              cp.id,
+              cp.o ?? 0,
+              cp.s || 'new',
+              cp.i ?? 1,
+              cp.d || GRADUATED_DUE,
+              cp.st ?? 0,
+              cp.l ?? 0,
+              cp.in ?? null,
+              cp.lr ?? null,
+              now,
+              now,
+            ]
+          );
+        }
+      }
+    }
+
+    // 2) Merge program logs
+    const cloudLogs = notes[LOGS_CLOUD_SNAPSHOT_KEY];
+    if (Array.isArray(cloudLogs) && cloudLogs.length > 0) {
+      for (const cl of cloudLogs) {
+        if (!cl?.id || !cl?.dt) continue;
+        await executeSql(
+          `INSERT OR IGNORE INTO chinese_program_log
+           (id, user_id, log_date, words_introduced, words_reviewed, accuracy, duration_seconds, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?);`,
+          [
+            cl.id,
+            userId,
+            cl.dt,
+            Number(cl.wi || 0),
+            Number(cl.wr || 0),
+            Number(cl.a || 0),
+            Number(cl.sec || 0),
+            cl.c || now,
+          ]
+        );
+      }
+    }
+  } catch {}
+}
 
 export async function destroyProgramData(userId: string): Promise<void> {
   try {
@@ -303,8 +459,8 @@ export async function loadSettings(): Promise<ProgramSettings> {
     } catch {}
   }
 
-  // 3. Legacy global SQLite row id=1 (data lama device — diadopsi ke akun aktif)
-  if (!settings) {
+  // 3. Legacy global SQLite row id=1 — HANYA untuk akun admin (jangan bocor ke akun siswa baru)
+  if (!settings && getActiveUser()?.role === 'admin') {
     try {
       const rows = await selectSql<any>(
         'SELECT * FROM chinese_program_settings WHERE id = 1 LIMIT 1;'
@@ -383,8 +539,7 @@ export async function toggleHealingDay(date?: string): Promise<boolean> {
 
 // ── Progress rows (per-akun: row id `${uid}::${wordId}`) ────────────────
 
-async function loadAllProgress(): Promise<ProgramProgress[]> {
-  const userId = getActiveUserId();
+async function loadAllProgressRaw(userId: string): Promise<ProgramProgress[]> {
   const rows = await selectSql<any>(
     `SELECT * FROM chinese_program_progress WHERE user_id = ? AND (source IS NULL OR source = '' OR source = 'program') ORDER BY order_index ASC;`,
     [userId]
@@ -400,6 +555,11 @@ async function loadAllProgress(): Promise<ProgramProgress[]> {
     introduced_on: r.introduced_on ?? null,
     last_reviewed_at: r.last_reviewed_at ?? null,
   }));
+}
+
+async function loadAllProgress(): Promise<ProgramProgress[]> {
+  await syncProgramFromCloud();
+  return loadAllProgressRaw(getActiveUserId());
 }
 
 async function insertProgress(wordId: string, orderIndex: number, today: string): Promise<void> {
@@ -476,6 +636,7 @@ export async function markLevelGraduated(
     );
     updated++;
   }
+  scheduleProgramDataPush(true);
   return { updated };
 }
 
@@ -530,6 +691,7 @@ export async function applyQuickTriage(
   }
 
   const queuedWeak = await queueWeakWords(Array.from(weakSet), day);
+  scheduleProgramDataPush(true);
   return { graduated, queuedWeak };
 }
 
@@ -573,6 +735,7 @@ export async function queueWeakWords(wordIds: string[], date?: string): Promise<
     );
     queued++;
   }
+  if (queued > 0) scheduleProgramDataPush(true);
   return queued;
 }
 
@@ -711,6 +874,7 @@ export async function getDailyPlan(
 export async function introduceWord(progressId: string, date?: string): Promise<void> {
   const entry = getCurriculumOrder().find((e) => e.wordId === progressId);
   await insertProgress(progressId, entry?.orderIndex ?? 0, date || todayISO());
+  scheduleProgramDataPush(false);
 }
 
 // ── Jawaban Dan penjadwalan ───────────────────────────────────────────────
@@ -787,6 +951,7 @@ export async function answer(progressId: string, correct: boolean, date?: string
      WHERE id = ? AND user_id = ?;`,
     [nextStage, nextInterval, nextDue, nextStreak, lapses, now, now, rowPk, userId]
   );
+  scheduleProgramDataPush(false);
 }
 
 // ── Akhir sesi: log + streak harian ─────────────────────────────────────
@@ -815,7 +980,10 @@ export async function completeSession(result: SessionResult, date?: string): Pro
   // Streak program: naik bila kemarin juga selesai, reset bila bolong.
   const settings = await loadSettings();
   void recordStudyActivity().catch(() => {});
-  if (settings.last_completed_on === day) return; // sesi kedua di hari sama — streak tetap
+  if (settings.last_completed_on === day) {
+    scheduleProgramDataPush(true);
+    return; // sesi kedua di hari sama — streak tetap
+  }
   const yesterday = addDaysISO(day, -1);
   const nextStreak = settings.last_completed_on === yesterday ? settings.streak_days + 1 : 1;
   await persistSettings(userId, {
@@ -823,6 +991,7 @@ export async function completeSession(result: SessionResult, date?: string): Pro
     streak_days: nextStreak,
     last_completed_on: day,
   });
+  scheduleProgramDataPush(true);
 }
 
 /**
@@ -846,8 +1015,7 @@ function isFastTrackedProgress(p: ProgramProgress): boolean {
   return p.interval_days >= 9999 && p.lapses === 0 && Boolean(revDate) && p.introduced_on === revDate;
 }
 
-async function loadProgramLogs(): Promise<ProgramLogEntry[]> {
-  const userId = getActiveUserId();
+async function loadProgramLogsRaw(userId: string): Promise<ProgramLogEntry[]> {
   try {
     const rows = await selectSql<any>(
       `SELECT * FROM chinese_program_log WHERE user_id = ? ORDER BY log_date DESC, created_at DESC;`,
@@ -865,6 +1033,11 @@ async function loadProgramLogs(): Promise<ProgramLogEntry[]> {
   } catch {
     return [];
   }
+}
+
+async function loadProgramLogs(): Promise<ProgramLogEntry[]> {
+  await syncProgramFromCloud();
+  return loadProgramLogsRaw(getActiveUserId());
 }
 
 function compute7dAccuracy(logs: ProgramLogEntry[], day: string): { pct: number | null; reviewedTotal: number } {

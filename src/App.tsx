@@ -39,11 +39,14 @@ function AppContent() {
       .catch(() => {}); // gagal → fitur goresan/audio resmi fallback, app tetap jalan
   }, []);
 
-  // Sinkronkan progres petualangan siswa dengan Supabase Cloud saat database siap
+  // Sinkronkan progres petualangan siswa & Program Harian per akun dengan Supabase Cloud saat database siap
   useEffect(() => {
     if (isInitialized) {
       import('@/services/chinese/questService')
         .then((m) => m.syncStudentQuestProgress())
+        .catch(() => {});
+      import('@/services/chinese/program/programService')
+        .then((m) => m.syncProgramFromCloud())
         .catch(() => {});
     }
   }, [isInitialized]);

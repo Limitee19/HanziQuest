@@ -3,6 +3,8 @@ import JSZip from 'jszip';
 import initSqlJsAsm from 'sql.js/dist/sql-asm.js';
 import type { Database, SqlJsStatic } from 'sql.js';
 import { executeSql, selectSql, flushWebDbSnapshot } from '@/db/client';
+import { getActiveUserId } from '@/services/auth/classAuthService';
+import { scopedRowId } from '@/services/auth/accountScope';
 import { autoSyncRecordToSupabase } from '@/services/sync/syncService';
 import { translateCardContentToIndonesian, translateDeckNameToIndonesian } from './ankiTranslation';
 import { getMimeType, audioMimeFromDataUrl } from './ankiMediaMime';
@@ -693,19 +695,26 @@ export async function commitAnkiImport(
   let decksImported = 0;
   let mediaImported = 0;
 
-  // 1. Insert Decks
+  const uid = getActiveUserId();
+
+  // 1. Insert Decks (scoped per user_id agar impor .apkg antar akun tidak saling bertabrakan)
   for (const d of selectedDecks) {
     try {
-      const existing = await selectSql<any>(`SELECT id FROM learning_decks WHERE id = ? LIMIT 1;`, [d.id]);
+      const scopedDeckId = scopedRowId(d.id, uid);
+      const scopedParentId = d.parentName
+        ? scopedRowId(`deck_${preview.packageFingerprint.substring(0, 8)}_${d.parentName}`, uid)
+        : null;
+      const existing = await selectSql<any>(`SELECT id FROM learning_decks WHERE id = ? LIMIT 1;`, [scopedDeckId]);
       if (existing.length === 0) {
         await executeSql(
-          `INSERT INTO learning_decks (id, owner_id, name, parent_deck_id, source, source_package_fingerprint, card_count, status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+          `INSERT INTO learning_decks (id, owner_id, user_id, name, parent_deck_id, source, source_package_fingerprint, card_count, status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
           [
-            d.id,
-            'usr_local_default',
+            scopedDeckId,
+            uid,
+            uid,
             d.name,
-            d.parentName ? `deck_${preview.packageFingerprint.substring(0, 8)}_${d.parentName}` : null,
+            scopedParentId,
             'anki_import',
             preview.packageFingerprint,
             d.cardCount,
@@ -715,7 +724,8 @@ export async function commitAnkiImport(
           ]
         );
         autoSyncRecordToSupabase('learning_decks', {
-          id: d.id,
+          id: scopedDeckId,
+          user_id: uid,
           name: d.name,
           source: 'anki_import',
           source_package_fingerprint: preview.packageFingerprint,
@@ -734,14 +744,17 @@ export async function commitAnkiImport(
   // 2. Insert Notes
   for (const n of notesToImport) {
     try {
-      const existing = await selectSql<any>(`SELECT id FROM flashcard_notes WHERE id = ? LIMIT 1;`, [n.id]);
+      const scopedNoteId = scopedRowId(n.id, uid);
+      const scopedNoteDeckId = scopedRowId(n.deckId, uid);
+      const existing = await selectSql<any>(`SELECT id FROM flashcard_notes WHERE id = ? LIMIT 1;`, [scopedNoteId]);
       if (existing.length === 0) {
         await executeSql(
-          `INSERT INTO flashcard_notes (id, deck_id, source_note_identifier, note_type_name, fields, tags, import_status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+          `INSERT INTO flashcard_notes (id, user_id, deck_id, source_note_identifier, note_type_name, fields, tags, import_status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
           [
-            n.id,
-            n.deckId,
+            scopedNoteId,
+            uid,
+            scopedNoteDeckId,
             n.sourceNoteIdentifier,
             n.noteTypeName,
             JSON.stringify(n.fields),
@@ -752,8 +765,9 @@ export async function commitAnkiImport(
           ]
         );
         autoSyncRecordToSupabase('flashcard_notes', {
-          id: n.id,
-          deck_id: n.deckId,
+          id: scopedNoteId,
+          user_id: uid,
+          deck_id: scopedNoteDeckId,
           source_note_identifier: n.sourceNoteIdentifier,
           note_type_name: n.noteTypeName,
           fields: n.fields,
@@ -779,26 +793,31 @@ export async function commitAnkiImport(
   // 3. Insert / Update Cards
   for (const c of cardsToImport) {
     try {
+      const scopedCardId = scopedRowId(c.id, uid);
+      const scopedCardNoteId = scopedRowId(c.noteId, uid);
+      const scopedCardDeckId = scopedRowId(c.deckId, uid);
+
       // Tokenize content Dan audio for persistence (base64 media stays local-only)
       const frontTokenized = tokenizeCardHtml(c.frontContent, dataUrlToFileName);
       const backTokenized = tokenizeCardHtml(c.backContent, dataUrlToFileName);
       const audioFileNames = collectAudioFileNames(c.audioUrls || [], frontTokenized, backTokenized, dataUrlToFileName);
       const imageFileNames = mapMediaListToNames(c.imageUrls || [], dataUrlToFileName);
 
-      const existing = await selectSql<any>(`SELECT id FROM flashcard_cards WHERE id = ? LIMIT 1;`, [c.id]);
+      const existing = await selectSql<any>(`SELECT id FROM flashcard_cards WHERE id = ? LIMIT 1;`, [scopedCardId]);
       if (existing.length > 0) {
         // Upgrade existing card content and audio URLs while preserving SRS progress
         await executeSql(
           `UPDATE flashcard_cards 
            SET front_content = ?, back_content = ?, audio_urls = ?, image_urls = ?, updated_at = ?
-           WHERE id = ?;`,
+           WHERE id = ? AND user_id = ?;`,
           [
             frontTokenized,
             backTokenized,
             JSON.stringify(audioFileNames),
             JSON.stringify(imageFileNames),
             now,
-            c.id,
+            scopedCardId,
+            uid,
           ]
         );
         skippedDuplicates += 1;
@@ -806,12 +825,13 @@ export async function commitAnkiImport(
       }
 
       await executeSql(
-        `INSERT INTO flashcard_cards (id, note_id, deck_id, source_card_ordinal, card_type, front_content, back_content, audio_urls, image_urls, source_template_name, study_status, interval_days, ease_factor, repetitions, lapses, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+        `INSERT INTO flashcard_cards (id, user_id, note_id, deck_id, source_card_ordinal, card_type, front_content, back_content, audio_urls, image_urls, source_template_name, study_status, interval_days, ease_factor, repetitions, lapses, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
         [
-          c.id,
-          c.noteId,
-          c.deckId,
+          scopedCardId,
+          uid,
+          scopedCardNoteId,
+          scopedCardDeckId,
           c.sourceCardOrdinal,
           c.cardType,
           frontTokenized,
@@ -830,9 +850,10 @@ export async function commitAnkiImport(
       );
 
       autoSyncRecordToSupabase('flashcard_cards', {
-        id: c.id,
-        note_id: c.noteId,
-        deck_id: c.deckId,
+        id: scopedCardId,
+        user_id: uid,
+        note_id: scopedCardNoteId,
+        deck_id: scopedCardDeckId,
         source_card_ordinal: c.sourceCardOrdinal,
         card_type: c.cardType,
         front_content: frontTokenized,

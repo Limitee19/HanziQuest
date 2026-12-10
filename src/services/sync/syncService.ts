@@ -2,7 +2,8 @@ import { selectSql, executeSql, setApplyingCloudSync, isWebFallbackMode } from '
 import { supabase, getAdminClient, getCurrentSession, updateMockSession } from './supabaseClient';
 import { CloudSyncState, SyncOutboxItem, AuthSession } from './syncTypes';
 import { syncAppLockFromDb } from '../mobile/appLockService';
-import { isUserScopedTable, currentUserId } from '@/services/auth/accountScope';
+import { isUserScopedTable, currentUserId, ownerFromScopedRowId } from '@/services/auth/accountScope';
+import { getActiveUser } from '@/services/auth/classAuthService';
 
 export interface MigrationResult {
   success: boolean;
@@ -29,11 +30,48 @@ function stripUnsyncableAccountCols(payload: any, table: string): any {
   return Array.isArray(payload) ? payload.map(strip) : strip(payload);
 }
 
-/** Saring baris cloud agar hanya milik akun aktif (baris legacy tanpa user_id diizinkan). */
+function isAdminActive(): boolean {
+  return getActiveUser()?.role === 'admin';
+}
+
+/**
+ * Saring baris cloud agar terisolasi ketat per akun:
+ * - Akun siswa (non-admin): HANYA boleh menerima baris miliknya sendiri (owner === uid),
+ *   tidak boleh menarik data global/legacy milik admin atau milik akun lain.
+ * - Akun admin: boleh menerima baris miliknya atau baris legacy tanpa owner.
+ */
 function filterRowsForActiveUser(table: string, rows: any[]): any[] {
-  if (!isUserScopedTable(table) && table !== 'chinese_program_progress') return rows;
   const uid = currentUserId();
-  return (rows || []).filter((r) => !r || !r.user_id || r.user_id === uid);
+  const isAdmin = isAdminActive();
+
+  if (table === 'chinese_program_settings') {
+    // Tabel legacy global id=1 hanya dipakai admin; akun siswa pakai snapshot student_quest_meta.
+    return isAdmin ? rows || [] : [];
+  }
+
+  if (table === 'app_metadata') {
+    return (rows || []).filter((r) => {
+      if (!r?.key) return false;
+      const k = String(r.key);
+      // Key berprefiks akun (__usr_...): hanya milik akun aktif
+      if (k.includes('__usr_')) return k.endsWith(`__${uid}`);
+      // Key global sensitif (progres radikal legacy / ai key): hanya admin
+      if (!isAdmin && (k.startsWith('radical_') || k.startsWith('ai_'))) return false;
+      return true;
+    });
+  }
+
+  if (!isUserScopedTable(table) && table !== 'chinese_program_progress') {
+    return isAdmin ? rows || [] : [];
+  }
+
+  return (rows || []).filter((r) => {
+    if (!r) return false;
+    const owner = r.user_id || ownerFromScopedRowId(r.id);
+    if (owner) return owner === uid;
+    // Baris legacy tanpa pemilik hanya boleh diakses admin
+    return isAdmin;
+  });
 }
 
 export const ALL_SYNC_TABLES = [
@@ -82,10 +120,8 @@ export async function migrateLocalDataToSupabase(): Promise<MigrationResult> {
         rows = [];
       }
 
-      // Filter baris milik akun aktif sebelum push ke cloud
-      const filtered = isUserScopedTable(table)
-        ? rows.filter((r) => !r.user_id || r.user_id === currentUserId())
-        : rows;
+      // Filter baris milik akun aktif sebelum push ke cloud (siswa tidak push data global/legacy)
+      const filtered = filterRowsForActiveUser(table, rows);
 
       if (filtered && filtered.length > 0) {
         // Upsert in batches of 100 to avoid payload size limits
@@ -168,6 +204,16 @@ let isPullingInProgress = false;
 const tableColumnCache = new Map<string, Set<string>>();
 
 export async function safeUpsertSqliteRow(table: string, row: Record<string, any>): Promise<void> {
+  // Pagar isolasi akun terakhir: tolak baris milik akun lain / global admin jika aktif sebagai siswa
+  if (filterRowsForActiveUser(table, [row]).length === 0) return;
+
+  // Pulihkan user_id dari scoped row-id (${uid}::${rawId}) bila kolom user_id sempat di-strip di cloud
+  const inferredOwner = row.user_id || ownerFromScopedRowId(row.id);
+  const hydratedRow: Record<string, any> =
+    isUserScopedTable(table) && !row.user_id && inferredOwner
+      ? { ...row, user_id: inferredOwner }
+      : row;
+
   let validCols = tableColumnCache.get(table);
   if (!validCols) {
     try {
@@ -183,7 +229,7 @@ export async function safeUpsertSqliteRow(table: string, row: Record<string, any
   }
 
   const filteredRow: Record<string, any> = {};
-  for (const [key, val] of Object.entries(row)) {
+  for (const [key, val] of Object.entries(hydratedRow)) {
     if (!validCols || validCols.size === 0 || validCols.has(key)) {
       filteredRow[key] = val;
     }
