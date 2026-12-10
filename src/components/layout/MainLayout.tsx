@@ -1,9 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { NavTab } from '@/types';
 import { GlobalSearchModal } from '@/components/search/GlobalSearchModal';
+import { ClassManagementModal } from '@/components/auth/ClassManagementModal';
 import { clickTick } from '@/lib/fx';
 import { usePrefs } from '@/lib/prefs';
-import { syncActiveUserProfileFromCloud } from '@/services/auth/classAuthService';
+import {
+  getActiveUser,
+  onAuthStateChange,
+  StudentUser,
+  syncActiveUserProfileFromCloud,
+} from '@/services/auth/classAuthService';
 import { syncStudentQuestProgress } from '@/services/chinese/questService';
 
 interface MainLayoutProps {
@@ -15,7 +21,13 @@ interface MainLayoutProps {
 
 export function MainLayout({ activeTab, setActiveTab, onNavigateTarget, children }: MainLayoutProps) {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isClassModalOpen, setIsClassModalOpen] = useState(false);
+  const [currentUser, setCurrentUser] = useState<StudentUser | null>(() => getActiveUser());
   const { sound } = usePrefs();
+
+  useEffect(() => {
+    return onAuthStateChange((u) => setCurrentUser(u));
+  }, []);
 
   useEffect(() => {
     syncActiveUserProfileFromCloud().catch(() => {});
@@ -168,8 +180,25 @@ export function MainLayout({ activeTab, setActiveTab, onNavigateTarget, children
             </button>
           </nav>
 
-          {/* Right Controls: Hanya tersisa Search dan Settings agar bersih Dan tidak boros tempat */}
+          {/* Right Controls: Kelola Siswa (Admin), Search, dan Settings */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Admin: Kelola Siswa & Kelas */}
+            {currentUser?.role === 'admin' && (
+              <button
+                type="button"
+                className="btn btn--ghost"
+                style={{ padding: '7px 11px', fontSize: 13, borderRadius: '9999px' }}
+                onClick={() => {
+                  clickTick(sound);
+                  setIsClassModalOpen(true);
+                }}
+                title="Kelola Siswa & Manajemen Kelas"
+              >
+                <i className="ph-duotone ph-users-three" style={{ color: '#D97706' }} />
+                <span className="hidden xl:inline text-xs font-bold ml-1">Kelola Siswa</span>
+              </button>
+            )}
+
             {/* Search */}
             <button
               type="button"
@@ -323,6 +352,11 @@ export function MainLayout({ activeTab, setActiveTab, onNavigateTarget, children
           }
           setIsSearchOpen(false);
         }}
+      />
+      {/* ── ADMIN CLASS MANAGEMENT MODAL ── */}
+      <ClassManagementModal
+        isOpen={isClassModalOpen}
+        onClose={() => setIsClassModalOpen(false)}
       />
     </div>
   );

@@ -17,6 +17,7 @@ import {
   Check,
   AlertCircle,
   LogOut,
+  Users,
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -28,11 +29,13 @@ import { clickTick, playSuccessChime, playErrorBuzz } from '@/lib/fx';
 import { NotificationSettingsModal } from './NotificationSettingsModal';
 import { CustomAvatar, AVATAR_COLLECTION } from '@/components/common/CustomAvatar';
 import { LogoutConfirmModal } from '@/components/auth/LogoutConfirmModal';
+import { ClassManagementModal } from '@/components/auth/ClassManagementModal';
 
 export function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const [isNotifSettingsOpen, setIsNotifSettingsOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [isClassModalOpen, setIsClassModalOpen] = useState(false);
   const [quizSfxOn, setQuizSfxOn] = useState<boolean>(() => isQuizSfxEnabled());
 
   // Profil Dan Akun states
@@ -149,9 +152,26 @@ export function SettingsPage() {
               </div>
 
               {currentUser && (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border self-start sm:self-center shrink-0 bg-white dark:bg-[#0B111E] border-zinc-200 dark:border-zinc-700">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block mr-1"></span>
-                  <span>{currentUser.role === 'admin' ? 'Guru / Master Admin' : currentUser.role === 'guest' ? 'Akun Tamu (Offline)' : 'Siswa Kelas'}</span>
+                <div className="flex items-center gap-2 flex-wrap self-start sm:self-center shrink-0">
+                  {currentUser.role === 'admin' && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        clickTick();
+                        setIsClassModalOpen(true);
+                      }}
+                      className="text-xs font-bold border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 cursor-pointer"
+                    >
+                      <Users className="w-3.5 h-3.5 mr-1.5" />
+                      Kelola Siswa
+                    </Button>
+                  )}
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border bg-white dark:bg-[#0B111E] border-zinc-200 dark:border-zinc-700">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block mr-1"></span>
+                    <span>{currentUser.role === 'admin' ? 'Guru / Master Admin' : currentUser.role === 'guest' ? 'Akun Tamu (Offline)' : 'Siswa Kelas'}</span>
+                  </div>
                 </div>
               )}
             </div>
@@ -535,6 +555,11 @@ export function SettingsPage() {
       <NotificationSettingsModal
         isOpen={isNotifSettingsOpen}
         onClose={() => setIsNotifSettingsOpen(false)}
+      />
+
+      <ClassManagementModal
+        isOpen={isClassModalOpen}
+        onClose={() => setIsClassModalOpen(false)}
       />
 
       <LogoutConfirmModal
