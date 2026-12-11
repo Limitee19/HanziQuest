@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8B6F52" stop-opacity="0.24"/>
+      <stop offset="70%" stop-color="#8B6F52" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#8B6F52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="terracotta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DC6E56"/>
+      <stop offset="100%" stop-color="#B14431"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8BBCA4"/>
+      <stop offset="100%" stop-color="#53856E"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2C26B"/>
+      <stop offset="100%" stop-color="#C98934"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B7898"/>
+      <stop offset="100%" stop-color="#334B67"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CFA06A"/>
+      <stop offset="100%" stop-color="#9B6637"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#EADBC3"/>
+    </linearGradient>
+    
+  </defs>
+  <rect width="512" height="512" fill="#FBF7F0"/>
+  
+  <ellipse cx="256" cy="402" rx="154" ry="20" fill="url(#shadowGrad)"/>
+  <g stroke="#4E3829" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Complete circular arc behind & around book (start to finish!) -->
+    <path d="M120 184 A 152 152 0 1 1 388 180" fill="none" stroke="url(#jade)" stroke-width="14"/>
+    <!-- Arrowhead completing the full loop -->
+    <polygon points="366,188 408,194 402,150" fill="url(#jade)"/>
+    <!-- Golden completion badge at top -->
+    <circle cx="256" cy="96" r="30" fill="url(#amber)"/>
+    <path d="M242 96 L252 106 L272 86" fill="none" stroke="#FFFDF8" stroke-width="6"/>
+    <!-- Open storybook cover -->
+    <path d="M98 214 L256 236 L414 214 L424 358 L256 376 L88 358 Z" fill="url(#terracotta)"/>
+    <!-- Open pages -->
+    <path d="M112 200 C164 192 222 204 256 226 C290 204 348 192 400 200 L408 340 C354 334 294 344 256 362 C218 344 158 334 104 340 Z" fill="url(#cream)"/>
+    <line x1="256" y1="226" x2="256" y2="362" stroke-width="4"/>
+    <!-- Page lines -->
+    <path d="M134 236 L224 246 M132 264 L224 274 M130 292 L224 302 M128 320 L204 328" stroke="#B7A38A" stroke-width="4"/>
+    <path d="M288 246 L378 236 M288 274 L380 264 M288 302 L382 292 M288 328 L364 320" stroke="#B7A38A" stroke-width="4"/>
+  </g>
+
+</svg>

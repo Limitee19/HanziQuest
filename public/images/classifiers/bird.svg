@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8B6F52" stop-opacity="0.24"/>
+      <stop offset="70%" stop-color="#8B6F52" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#8B6F52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="terracotta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DC6E56"/>
+      <stop offset="100%" stop-color="#B14431"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8BBCA4"/>
+      <stop offset="100%" stop-color="#53856E"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2C26B"/>
+      <stop offset="100%" stop-color="#C98934"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B7898"/>
+      <stop offset="100%" stop-color="#334B67"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CFA06A"/>
+      <stop offset="100%" stop-color="#9B6637"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#EADBC3"/>
+    </linearGradient>
+    
+  </defs>
+  <rect width="512" height="512" fill="#FBF7F0"/>
+  
+  <ellipse cx="256" cy="404" rx="140" ry="18" fill="url(#shadowGrad)"/>
+  <g stroke="#4E3829" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Branch & blossoms -->
+    <path d="M74 342 C164 316 320 310 438 334" fill="none" stroke="url(#wood)" stroke-width="14"/>
+    <path d="M74 342 C164 316 320 310 438 334" fill="none" stroke="#4E3829" stroke-width="4"/>
+    <circle cx="110" cy="316" r="12" fill="#F4A9A8"/>
+    <circle cx="404" cy="312" r="11" fill="#F4A9A8"/>
+    <!-- Bird 1 (left) -->
+    <path d="M148 286 L124 318 L156 306 Z" fill="url(#navy)"/>
+    <path d="M146 258 C144 202 184 176 220 198 C244 212 248 248 232 276 C214 306 164 308 146 258 Z" fill="url(#navy)"/>
+    <path d="M180 268 C186 244 212 236 228 250 C228 278 202 298 176 288 Z" fill="url(#cream)" stroke="none"/>
+    <path d="M158 242 C178 234 202 246 196 270 C176 278 156 266 158 242 Z" fill="#7798BA"/>
+    <path d="M234 210 L254 218 L234 226 Z" fill="url(#amber)"/>
+    <circle cx="218" cy="212" r="5" fill="#4E3829" stroke="none"/>
+    <line x1="184" y1="296" x2="184" y2="322" stroke-width="4"/>
+    <line x1="204" y1="296" x2="204" y2="320" stroke-width="4"/>
+    <!-- Bird 2 (right, facing left) -->
+    <path d="M364 282 L390 314 L356 302 Z" fill="url(#jade)"/>
+    <path d="M366 254 C368 198 328 172 292 194 C268 208 264 244 280 272 C298 302 348 304 366 254 Z" fill="url(#jade)"/>
+    <path d="M332 264 C326 240 300 232 284 246 C284 274 310 294 336 284 Z" fill="url(#cream)" stroke="none"/>
+    <path d="M354 238 C334 230 310 242 316 266 C336 274 356 262 354 238 Z" fill="#63967E"/>
+    <path d="M278 206 L258 214 L278 222 Z" fill="url(#amber)"/>
+    <circle cx="294" cy="208" r="5" fill="#4E3829" stroke="none"/>
+    <line x1="308" y1="292" x2="308" y2="318" stroke-width="4"/>
+    <line x1="328" y1="292" x2="328" y2="320" stroke-width="4"/>
+  </g>
+
+</svg>

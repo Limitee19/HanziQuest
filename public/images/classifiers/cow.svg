@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8B6F52" stop-opacity="0.24"/>
+      <stop offset="70%" stop-color="#8B6F52" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#8B6F52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="terracotta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DC6E56"/>
+      <stop offset="100%" stop-color="#B14431"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8BBCA4"/>
+      <stop offset="100%" stop-color="#53856E"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2C26B"/>
+      <stop offset="100%" stop-color="#C98934"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B7898"/>
+      <stop offset="100%" stop-color="#334B67"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CFA06A"/>
+      <stop offset="100%" stop-color="#9B6637"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#EADBC3"/>
+    </linearGradient>
+    
+  </defs>
+  <rect width="512" height="512" fill="#FBF7F0"/>
+  
+  <ellipse cx="256" cy="404" rx="145" ry="20" fill="url(#shadowGrad)"/>
+  <g stroke="#4E3829" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Tail -->
+    <path d="M372 232 C406 242 414 284 404 316" fill="none" stroke-width="6"/>
+    <path d="M404 316 C394 328 400 344 412 342 C422 332 416 318 404 316 Z" fill="#3D3635"/>
+    <!-- Legs -->
+    <rect x="176" y="308" width="28" height="82" rx="10" fill="url(#cream)"/>
+    <rect x="220" y="314" width="26" height="76" rx="10" fill="#E6D9C4"/>
+    <rect x="310" y="314" width="26" height="76" rx="10" fill="#E6D9C4"/>
+    <rect x="342" y="308" width="28" height="82" rx="10" fill="url(#cream)"/>
+    <rect x="176" y="374" width="28" height="16" rx="5" fill="#463C38"/>
+    <rect x="342" y="374" width="28" height="16" rx="5" fill="#463C38"/>
+    <!-- Sturdy body -->
+    <rect x="158" y="196" width="222" height="132" rx="54" fill="url(#cream)"/>
+    <!-- Cow spots -->
+    <path d="M214 198 C246 202 254 242 230 264 C206 274 188 250 198 220 Z" fill="#3C3638" stroke="none"/>
+    <path d="M300 236 C332 224 362 248 352 284 C326 296 294 274 300 236 Z" fill="#3C3638" stroke="none"/>
+    <rect x="158" y="196" width="222" height="132" rx="54" fill="none"/>
+    <!-- Head & muzzle -->
+    <path d="M126 170 C128 148 142 134 156 142" fill="none" stroke="url(#amber)" stroke-width="10"/>
+    <path d="M196 168 C196 146 184 134 170 142" fill="none" stroke="url(#amber)" stroke-width="10"/>
+    <ellipse cx="116" cy="192" rx="22" ry="11" fill="#3C3638"/>
+    <ellipse cx="204" cy="192" rx="22" ry="11" fill="#3C3638"/>
+    <rect x="116" y="166" width="88" height="94" rx="34" fill="url(#cream)"/>
+    <ellipse cx="160" cy="240" rx="42" ry="26" fill="#F2B8B5"/>
+    <circle cx="144" cy="236" r="4.5" fill="#4E3829" stroke="none"/>
+    <circle cx="176" cy="236" r="4.5" fill="#4E3829" stroke="none"/>
+    <circle cx="138" cy="200" r="5" fill="#4E3829" stroke="none"/>
+    <circle cx="182" cy="200" r="5" fill="#4E3829" stroke="none"/>
+    <!-- Cowbell -->
+    <path d="M172 270 L188 270 L194 294 L166 294 Z" fill="url(#amber)"/>
+  </g>
+
+</svg>

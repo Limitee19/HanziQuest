@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8B6F52" stop-opacity="0.24"/>
+      <stop offset="70%" stop-color="#8B6F52" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#8B6F52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="terracotta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DC6E56"/>
+      <stop offset="100%" stop-color="#B14431"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8BBCA4"/>
+      <stop offset="100%" stop-color="#53856E"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2C26B"/>
+      <stop offset="100%" stop-color="#C98934"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B7898"/>
+      <stop offset="100%" stop-color="#334B67"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CFA06A"/>
+      <stop offset="100%" stop-color="#9B6637"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#EADBC3"/>
+    </linearGradient>
+    
+  </defs>
+  <rect width="512" height="512" fill="#FBF7F0"/>
+  
+  <ellipse cx="256" cy="404" rx="148" ry="20" fill="url(#shadowGrad)"/>
+  <g stroke="#4E3829" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Miniature globe -->
+    <circle cx="256" cy="214" r="96" fill="#7EA6C4"/>
+    <path d="M188 180 C208 162 240 166 248 192 C238 214 214 222 194 212 Z" fill="url(#jade)" stroke="none"/>
+    <path d="M276 154 C308 158 332 184 328 216 C308 228 280 218 272 192 Z" fill="url(#jade)" stroke="none"/>
+    <path d="M236 244 C266 242 292 256 286 286 C260 296 236 280 236 244 Z" fill="url(#jade)" stroke="none"/>
+    <circle cx="256" cy="214" r="96" fill="none"/>
+    <!-- Curved dotted flight arc & little plane -->
+    <path d="M114 218 C132 118 256 76 370 132" fill="none" stroke="url(#terracotta)" stroke-width="4" stroke-dasharray="8 8"/>
+    <path d="M366 130 L402 126 L382 146 L388 160 L374 148 L358 152 Z" fill="url(#terracotta)"/>
+    <!-- Ticket 1 (left) -->
+    <g transform="rotate(-12 180 330)">
+      <rect x="96" y="286" width="166" height="84" rx="12" fill="url(#amber)"/>
+      <line x1="214" y1="286" x2="214" y2="370" stroke-dasharray="7 6" stroke-width="3.5"/>
+      <line x1="118" y1="314" x2="192" y2="314" stroke-width="5"/>
+      <line x1="118" y1="336" x2="174" y2="336" stroke-width="4" opacity="0.6"/>
+      <circle cx="238" cy="328" r="10" fill="url(#cream)"/>
+    </g>
+    <!-- Ticket 2 (right, stacked slightly overlapping -> visually TWO trips!) -->
+    <g transform="rotate(10 332 332)">
+      <rect x="248" y="292" width="166" height="84" rx="12" fill="url(#terracotta)"/>
+      <line x1="366" y1="292" x2="366" y2="376" stroke-dasharray="7 6" stroke-width="3.5"/>
+      <line x1="270" y1="320" x2="344" y2="320" stroke="#FFFDF8" stroke-width="5"/>
+      <line x1="270" y1="342" x2="326" y2="342" stroke="#FFFDF8" stroke-width="4" opacity="0.75"/>
+      <circle cx="390" cy="334" r="10" fill="url(#amber)"/>
+    </g>
+  </g>
+
+</svg>

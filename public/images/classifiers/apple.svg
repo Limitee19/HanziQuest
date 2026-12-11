@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8B6F52" stop-opacity="0.24"/>
+      <stop offset="70%" stop-color="#8B6F52" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#8B6F52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="terracotta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DC6E56"/>
+      <stop offset="100%" stop-color="#B14431"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8BBCA4"/>
+      <stop offset="100%" stop-color="#53856E"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2C26B"/>
+      <stop offset="100%" stop-color="#C98934"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B7898"/>
+      <stop offset="100%" stop-color="#334B67"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CFA06A"/>
+      <stop offset="100%" stop-color="#9B6637"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#EADBC3"/>
+    </linearGradient>
+    
+  </defs>
+  <rect width="512" height="512" fill="#FBF7F0"/>
+  
+  <ellipse cx="256" cy="408" rx="108" ry="20" fill="url(#shadowGrad)"/>
+  <g stroke="#4E3829" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Stem -->
+    <path d="M256 164 C256 130 268 108 282 96" fill="none" stroke="url(#wood)" stroke-width="11"/>
+    <path d="M256 164 C256 130 268 108 282 96" fill="none" stroke="#4E3829" stroke-width="4"/>
+    <!-- Leaf -->
+    <path d="M268 134 C296 98 342 104 352 134 C324 156 286 154 268 134 Z" fill="url(#jade)"/>
+    <path d="M274 134 C300 130 324 128 340 132" fill="none" stroke-width="3"/>
+    <!-- Apple body -->
+    <path d="M256 172 C222 146 150 158 136 226 C122 296 164 388 220 396 C240 399 248 386 256 386 C264 386 272 399 292 396 C348 388 390 296 376 226 C362 158 290 146 256 172 Z" fill="url(#terracotta)"/>
+    <!-- Highlight & dimple -->
+    <path d="M174 226 C180 198 202 184 220 186" fill="none" stroke="#FBE1D4" stroke-width="11" opacity="0.65"/>
+    <circle cx="172" cy="252" r="6" fill="#FBE1D4" stroke="none" opacity="0.7"/>
+    <path d="M234 176 Q256 190 278 176" fill="none" stroke-width="4"/>
+  </g>
+
+</svg>

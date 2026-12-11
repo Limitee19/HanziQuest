@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8B6F52" stop-opacity="0.24"/>
+      <stop offset="70%" stop-color="#8B6F52" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#8B6F52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="terracotta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DC6E56"/>
+      <stop offset="100%" stop-color="#B14431"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8BBCA4"/>
+      <stop offset="100%" stop-color="#53856E"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2C26B"/>
+      <stop offset="100%" stop-color="#C98934"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B7898"/>
+      <stop offset="100%" stop-color="#334B67"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CFA06A"/>
+      <stop offset="100%" stop-color="#9B6637"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#EADBC3"/>
+    </linearGradient>
+    
+  </defs>
+  <rect width="512" height="512" fill="#FBF7F0"/>
+  
+  <ellipse cx="256" cy="432" rx="126" ry="18" fill="url(#shadowGrad)"/>
+  <g stroke="#4E3829" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Backdrop soft circle -->
+    <circle cx="256" cy="248" r="168" fill="#EFE4D1" stroke="none"/>
+    <!-- Shoulders & cardigan -->
+    <path d="M128 416 C136 332 188 302 256 302 C324 302 376 332 384 416 Z" fill="url(#navy)"/>
+    <!-- Cream collared shirt -->
+    <path d="M224 304 L256 364 L288 304 Z" fill="url(#cream)"/>
+    <!-- Neck -->
+    <rect x="238" y="264" width="36" height="44" rx="14" fill="#F2C8A5"/>
+    <!-- Hair back -->
+    <path d="M176 206 C172 134 214 104 256 104 C298 104 340 134 336 206 C334 242 324 274 316 286 L196 286 C188 274 178 242 176 206 Z" fill="#463329"/>
+    <!-- Head -->
+    <ellipse cx="256" cy="208" rx="64" ry="70" fill="#F5D0B1"/>
+    <!-- Hair bangs -->
+    <path d="M192 192 C202 140 240 128 272 136 C304 144 318 166 320 192 C298 174 274 166 250 166 C224 166 206 176 192 192 Z" fill="#463329"/>
+    <!-- Glasses -->
+    <circle cx="230" cy="212" r="18" fill="#FFFDF8" fill-opacity="0.45" stroke-width="4"/>
+    <circle cx="282" cy="212" r="18" fill="#FFFDF8" fill-opacity="0.45" stroke-width="4"/>
+    <line x1="248" y1="212" x2="264" y2="212" stroke-width="4"/>
+    <!-- Eyes & gentle smile -->
+    <circle cx="230" cy="212" r="4.5" fill="#4E3829" stroke="none"/>
+    <circle cx="282" cy="212" r="4.5" fill="#4E3829" stroke="none"/>
+    <ellipse cx="212" cy="232" rx="9" ry="5" fill="#E69A87" stroke="none" opacity="0.6"/>
+    <ellipse cx="300" cy="232" rx="9" ry="5" fill="#E69A87" stroke="none" opacity="0.6"/>
+    <path d="M240 244 Q256 258 272 244" fill="none" stroke-width="4"/>
+    <!-- Small jade book held in hand -->
+    <rect x="278" y="346" width="84" height="66" rx="10" fill="url(#jade)"/>
+    <line x1="296" y1="346" x2="296" y2="412" stroke-width="3.5"/>
+    <circle cx="282" cy="382" r="14" fill="#F5D0B1"/>
+  </g>
+
+</svg>

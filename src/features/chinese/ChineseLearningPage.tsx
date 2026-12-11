@@ -15,6 +15,7 @@ import {
   Gamepad2,
   Target,
   GraduationCap,
+  Shapes,
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -22,6 +23,7 @@ import { t, subscribeLanguageChange } from '@/services/localizationService';
 import { DeckLibraryView } from './decks/DeckLibraryView';
 import { LearnedVocabularyView } from './decks/LearnedVocabularyView';
 import { RadicalExplorerView } from './radicals/RadicalExplorerView';
+import { ClassifierHubView } from './classifiers/ClassifierHubView';
 import { PassiveListeningView } from './passive/PassiveListeningView';
 import { GamesHubView } from './games/GamesHubView';
 import { ProgramHarianView } from './program/ProgramHarianView';
@@ -49,7 +51,7 @@ interface ChineseLearningPageProps {
 
 export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProps = {}) {
   const [, setLangTick] = useState(0);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'program' | 'tryout' | 'decks' | 'learned' | 'radicals' | 'passive' | 'games'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'program' | 'tryout' | 'decks' | 'learned' | 'radicals' | 'classifiers' | 'passive' | 'games'>('dashboard');
   const [tryoutPresetLevel, setTryoutPresetLevel] = useState<TryoutLevel>(2);
 
   // Deep-link dari Program Harian ke Arena (dengan pool kata due).
@@ -269,6 +271,18 @@ export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProp
         >
           <Blocks className="w-3.5 h-3.5" />
           Keluarga Radikal
+        </button>
+
+        <button
+          onClick={() => setActiveTab('classifiers')}
+          className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 border ${
+            activeTab === 'classifiers'
+              ? 'bg-[#E11D48] text-white border-[#BE123C] shadow-sm'
+              : 'text-zinc-700 dark:text-zinc-300 bg-white dark:bg-[#151E32] border-zinc-200 dark:border-[#24324E] hover:bg-zinc-50 dark:hover:bg-[#1C2742]'
+          }`}
+        >
+          <Shapes className="w-3.5 h-3.5" />
+          Klasifier (量词)
         </button>
 
         <button
@@ -495,6 +509,17 @@ export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProp
                   </button>
 
                   <button
+                    onClick={() => setActiveTab('classifiers')}
+                    className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-100 dark:border-zinc-800 hover:bg-rose-50/60 dark:hover:bg-rose-950/20 text-xs font-semibold text-zinc-700 dark:text-zinc-300 transition-all cursor-pointer group"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Shapes className="w-4 h-4 text-[#E11D48]" />
+                      Belajar Klasifier (量词) & Tebak Gambar
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-[#E11D48]" />
+                  </button>
+
+                  <button
                     onClick={() => setActiveTab('learned')}
                     className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-100 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 text-xs font-semibold text-zinc-700 dark:text-zinc-300 transition-all cursor-pointer group"
                   >
@@ -592,6 +617,9 @@ export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProp
 
       {/* 4. RADICAL EXPLORER TAB */}
       {activeTab === 'radicals' && <RadicalExplorerView />}
+
+      {/* 4b. CLASSIFIERS (量词) TAB */}
+      {activeTab === 'classifiers' && <ClassifierHubView onOpenVocabWord={onOpenVocabWord} />}
 
       {/* 5. GAMES ARENA TAB */}
       {activeTab === 'games' && (

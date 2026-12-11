@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Sparkles, Flame, Volume2, VolumeX, EyeOff } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { course } from '@/data/course';
@@ -47,6 +47,7 @@ export const SessionPage: React.FC<SessionPageProps> = ({ initialLevel = 1, onBa
 
   // Session stats Dan Arcade
   const [streak, setStreak] = useState(0);
+  const [bestStreak, setBestStreak] = useState(0);
   const [xpEarned, setXpEarned] = useState(0);
   const [reviewedWordsCount, setReviewedWordsCount] = useState(0);
   const [isSessionComplete, setIsSessionComplete] = useState(false);
@@ -69,6 +70,9 @@ export const SessionPage: React.FC<SessionPageProps> = ({ initialLevel = 1, onBa
       });
       setCurrentIndex(0);
       setIsRevealed(false);
+      setStreak(0);
+      setBestStreak(0);
+      setXpEarned(0);
       setReviewedWordsCount(0);
       setIsSessionComplete(false);
       setRequeuedIds({});
@@ -121,6 +125,7 @@ export const SessionPage: React.FC<SessionPageProps> = ({ initialLevel = 1, onBa
       playSuccessChime(sound);
       const newStreak = streak + 1;
       setStreak(newStreak);
+      setBestStreak((prev) => Math.max(prev, newStreak));
       const bonus = arcade ? (rating === 'easy' ? 30 : 20) + newStreak * 2 : 10;
       setXpEarned((prev) => prev + bonus);
 
@@ -164,6 +169,7 @@ export const SessionPage: React.FC<SessionPageProps> = ({ initialLevel = 1, onBa
       playSuccessChime(sound);
       const newStreak = streak + 1;
       setStreak(newStreak);
+      setBestStreak((prev) => Math.max(prev, newStreak));
       const bonus = arcade ? 25 + newStreak * 3 : 15;
       setXpEarned((prev) => prev + bonus);
 
@@ -199,6 +205,9 @@ export const SessionPage: React.FC<SessionPageProps> = ({ initialLevel = 1, onBa
     }
   };
 
+  const handleRateRef = useRef(handleRate);
+  handleRateRef.current = handleRate;
+
   // Keyboard shortcut listener (Space untuk reveal, 1-4 untuk rate)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -209,16 +218,16 @@ export const SessionPage: React.FC<SessionPageProps> = ({ initialLevel = 1, onBa
           setIsRevealed(true);
           clickTick(sound);
         } else if (isRevealed) {
-          if (e.key === '1') handleRate('again');
-          else if (e.key === '2') handleRate('hard');
-          else if (e.key === '3') handleRate('good');
-          else if (e.key === '4') handleRate('easy');
+          if (e.key === '1') handleRateRef.current('again');
+          else if (e.key === '2') handleRateRef.current('hard');
+          else if (e.key === '3') handleRateRef.current('good');
+          else if (e.key === '4') handleRateRef.current('easy');
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isRevealed, isSessionComplete, isEditingMnemonic, studyMode]);
+  }, [isRevealed, isSessionComplete, isEditingMnemonic, studyMode, sound]);
 
   const handleSaveMnemonic = () => {
     if (!currentWord) return;
@@ -331,6 +340,9 @@ export const SessionPage: React.FC<SessionPageProps> = ({ initialLevel = 1, onBa
               </span>
               <span className="px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 flex items-center gap-1">
                 <Flame className="w-3.5 h-3.5 text-rose-600" /> {streak} Streak
+                {bestStreak > streak && (
+                  <span className="text-[10px] opacity-80 ml-0.5">(Rekor: {bestStreak})</span>
+                )}
               </span>
             </div>
           )}
@@ -410,7 +422,7 @@ export const SessionPage: React.FC<SessionPageProps> = ({ initialLevel = 1, onBa
               <span className="text-amber-400/60 hidden sm:inline">•</span>
               <span className="flex items-center gap-1.5">
                 <Flame className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                Streak Tertinggi: {streak}
+                Streak Tertinggi: {bestStreak}
               </span>
             </div>
           )}
@@ -424,7 +436,7 @@ export const SessionPage: React.FC<SessionPageProps> = ({ initialLevel = 1, onBa
               }}
               className="w-full sm:w-auto flex-1 px-6 py-3.5 rounded-2xl bg-linear-to-r from-[#C0392B] to-[#962D22] hover:from-[#a93226] hover:to-[#7d251c] text-white font-bold text-sm cursor-pointer shadow-md shadow-rose-950/15 transition-transform active:scale-95 text-center flex items-center justify-center gap-2"
             >
-              <span>Lanjut 10 Kartu Lagi</span>
+              <span>Lanjut {sessionTarget} Kartu Lagi</span>
               <span>➔</span>
             </button>
             {onBackToMap && (

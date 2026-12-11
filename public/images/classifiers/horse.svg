@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8B6F52" stop-opacity="0.24"/>
+      <stop offset="70%" stop-color="#8B6F52" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#8B6F52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="terracotta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DC6E56"/>
+      <stop offset="100%" stop-color="#B14431"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8BBCA4"/>
+      <stop offset="100%" stop-color="#53856E"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2C26B"/>
+      <stop offset="100%" stop-color="#C98934"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B7898"/>
+      <stop offset="100%" stop-color="#334B67"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CFA06A"/>
+      <stop offset="100%" stop-color="#9B6637"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#EADBC3"/>
+    </linearGradient>
+    
+  </defs>
+  <rect width="512" height="512" fill="#FBF7F0"/>
+  
+  <ellipse cx="256" cy="414" rx="145" ry="18" fill="url(#shadowGrad)"/>
+  <g stroke="#4E3829" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Flowing tail -->
+    <path d="M352 224 C394 218 424 256 410 318 C392 308 386 286 382 268 C372 284 366 300 356 296 C348 266 346 238 352 224 Z" fill="#4A2E20"/>
+    <!-- Back legs -->
+    <path d="M312 286 L326 396 L346 396 L338 282 Z" fill="#8C5332"/>
+    <path d="M286 290 L276 396 L296 396 L312 288 Z" fill="url(#wood)"/>
+    <!-- Front legs -->
+    <path d="M188 286 L156 392 L176 396 L210 290 Z" fill="url(#wood)"/>
+    <path d="M214 288 L220 396 L240 396 L234 286 Z" fill="#8C5332"/>
+    <!-- Body & graceful neck -->
+    <path d="M174 226 C188 186 218 148 210 116 L186 112 L154 148 C136 164 118 178 104 192 C98 200 104 214 118 214 L154 202 C164 218 164 268 186 290 C228 310 314 310 352 284 C372 266 370 226 348 214 C310 202 252 216 218 214 C210 184 224 156 234 134 C228 118 218 114 210 116 Z" fill="url(#wood)"/>
+    <!-- Mane -->
+    <path d="M206 116 C228 134 238 172 232 210 C216 200 206 178 202 152 Z" fill="#4A2E20"/>
+    <!-- Ear & eye -->
+    <path d="M196 114 L204 92 L214 114 Z" fill="url(#wood)"/>
+    <circle cx="164" cy="154" r="4.5" fill="#4E3829" stroke="none"/>
+    <!-- Saddle blanket accent -->
+    <path d="M236 212 C264 214 294 212 314 210 L318 258 C290 266 258 266 232 256 Z" fill="url(#terracotta)"/>
+  </g>
+
+</svg>

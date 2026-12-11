@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8B6F52" stop-opacity="0.24"/>
+      <stop offset="70%" stop-color="#8B6F52" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#8B6F52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="terracotta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DC6E56"/>
+      <stop offset="100%" stop-color="#B14431"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8BBCA4"/>
+      <stop offset="100%" stop-color="#53856E"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2C26B"/>
+      <stop offset="100%" stop-color="#C98934"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B7898"/>
+      <stop offset="100%" stop-color="#334B67"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CFA06A"/>
+      <stop offset="100%" stop-color="#9B6637"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#EADBC3"/>
+    </linearGradient>
+    
+  </defs>
+  <rect width="512" height="512" fill="#FBF7F0"/>
+  
+  <ellipse cx="256" cy="368" rx="168" ry="34" fill="url(#shadowGrad)"/>
+  <g stroke="#4E3829" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Ceramic plate -->
+    <ellipse cx="256" cy="298" rx="166" ry="74" fill="url(#cream)"/>
+    <ellipse cx="256" cy="294" rx="126" ry="50" fill="#F3E8D4" stroke="#8CA8BE" stroke-width="3.5"/>
+    <!-- Small dipping sauce dish -->
+    <ellipse cx="352" cy="274" rx="34" ry="18" fill="url(#cream)"/>
+    <ellipse cx="352" cy="274" rx="22" ry="11" fill="#7C3220" stroke="none"/>
+    <!-- 5 plump dumplings -->
+    <g fill="#F8E9CE">
+      <!-- Dumpling 1 -->
+      <path d="M150 278 C158 232 226 230 236 278 C210 296 172 296 150 278 Z"/>
+      <path d="M164 252 Q178 242 192 248 Q206 242 222 252" fill="none" stroke-width="3"/>
+      <!-- Dumpling 2 -->
+      <path d="M222 260 C230 214 298 212 308 260 C282 278 244 278 222 260 Z"/>
+      <path d="M236 234 Q250 224 264 230 Q278 224 294 234" fill="none" stroke-width="3"/>
+      <!-- Dumpling 3 -->
+      <path d="M180 318 C188 272 258 270 268 318 C242 336 202 336 180 318 Z"/>
+      <path d="M196 292 Q210 282 224 288 Q238 282 254 292" fill="none" stroke-width="3"/>
+      <!-- Dumpling 4 -->
+      <path d="M256 312 C264 266 332 264 342 312 C316 330 278 330 256 312 Z"/>
+      <path d="M270 286 Q284 276 298 282 Q312 276 328 286" fill="none" stroke-width="3"/>
+    </g>
+    <!-- Green scallion sprinkles -->
+    <circle cx="232" cy="284" r="4" fill="url(#jade)" stroke="none"/>
+    <circle cx="288" cy="276" r="4" fill="url(#jade)" stroke="none"/>
+    <circle cx="210" cy="264" r="3.5" fill="url(#jade)" stroke="none"/>
+  </g>
+
+</svg>

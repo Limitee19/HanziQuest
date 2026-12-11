@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8B6F52" stop-opacity="0.24"/>
+      <stop offset="70%" stop-color="#8B6F52" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#8B6F52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="terracotta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DC6E56"/>
+      <stop offset="100%" stop-color="#B14431"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8BBCA4"/>
+      <stop offset="100%" stop-color="#53856E"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2C26B"/>
+      <stop offset="100%" stop-color="#C98934"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B7898"/>
+      <stop offset="100%" stop-color="#334B67"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CFA06A"/>
+      <stop offset="100%" stop-color="#9B6637"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#EADBC3"/>
+    </linearGradient>
+    
+  </defs>
+  <rect width="512" height="512" fill="#FBF7F0"/>
+  
+  <ellipse cx="256" cy="426" rx="96" ry="16" fill="url(#shadowGrad)"/>
+  <g stroke="#4E3829" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Stem & leaves -->
+    <path d="M256 270 C252 326 256 376 262 418" fill="none" stroke="url(#jade)" stroke-width="11"/>
+    <path d="M256 270 C252 326 256 376 262 418" fill="none" stroke="#4E3829" stroke-width="4"/>
+    <path d="M254 352 C202 346 168 316 176 294 C208 296 240 318 254 352 Z" fill="url(#jade)"/>
+    <path d="M258 370 C306 360 338 334 334 310 C302 316 274 338 258 370 Z" fill="url(#jade)"/>
+    <!-- Outer petals -->
+    <ellipse cx="256" cy="144" rx="44" ry="62" fill="#E5837A"/>
+    <ellipse cx="186" cy="186" rx="44" ry="62" transform="rotate(-55 186 186)" fill="#E5837A"/>
+    <ellipse cx="326" cy="186" rx="44" ry="62" transform="rotate(55 326 186)" fill="#E5837A"/>
+    <ellipse cx="204" cy="252" rx="42" ry="56" transform="rotate(-125 204 252)" fill="url(#terracotta)"/>
+    <ellipse cx="308" cy="252" rx="42" ry="56" transform="rotate(125 308 252)" fill="url(#terracotta)"/>
+    <!-- Inner petals -->
+    <ellipse cx="256" cy="176" rx="34" ry="46" fill="#F2ACA2"/>
+    <ellipse cx="216" cy="214" rx="34" ry="46" transform="rotate(-50 216 214)" fill="#F2ACA2"/>
+    <ellipse cx="296" cy="214" rx="34" ry="46" transform="rotate(50 296 214)" fill="#F2ACA2"/>
+    <!-- Golden center -->
+    <circle cx="256" cy="212" r="32" fill="url(#amber)"/>
+    <circle cx="246" cy="204" r="4" fill="#4E3829" stroke="none"/>
+    <circle cx="266" cy="204" r="4" fill="#4E3829" stroke="none"/>
+    <circle cx="256" cy="222" r="4" fill="#4E3829" stroke="none"/>
+  </g>
+
+</svg>

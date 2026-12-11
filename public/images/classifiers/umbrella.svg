@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8B6F52" stop-opacity="0.24"/>
+      <stop offset="70%" stop-color="#8B6F52" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#8B6F52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="terracotta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DC6E56"/>
+      <stop offset="100%" stop-color="#B14431"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8BBCA4"/>
+      <stop offset="100%" stop-color="#53856E"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2C26B"/>
+      <stop offset="100%" stop-color="#C98934"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B7898"/>
+      <stop offset="100%" stop-color="#334B67"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CFA06A"/>
+      <stop offset="100%" stop-color="#9B6637"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#EADBC3"/>
+    </linearGradient>
+    
+  </defs>
+  <rect width="512" height="512" fill="#FBF7F0"/>
+  
+  <ellipse cx="256" cy="434" rx="108" ry="18" fill="url(#shadowGrad)"/>
+  <g stroke="#4E3829" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Wooden shaft & curved J-handle -->
+    <line x1="256" y1="88" x2="256" y2="378" stroke="url(#wood)" stroke-width="11"/>
+    <line x1="256" y1="88" x2="256" y2="378" stroke="#4E3829" stroke-width="4"/>
+    <path d="M256 372 L256 392 C256 420 212 420 212 392" fill="none" stroke="url(#wood)" stroke-width="16"/>
+    <path d="M256 372 L256 392 C256 420 212 420 212 392" fill="none" stroke="#4E3829" stroke-width="4.5"/>
+    <!-- Tip -->
+    <path d="M249 102 L256 76 L263 102 Z" fill="url(#amber)"/>
+    <!-- Canopy -->
+    <path d="M88 242 C96 146 168 102 256 102 C344 102 416 146 424 242 C398 228 368 228 340 242 C312 228 284 228 256 242 C228 228 200 228 172 242 C144 228 114 228 88 242 Z" fill="url(#terracotta)"/>
+    <!-- Canopy panels -->
+    <path d="M256 102 C216 138 186 184 172 242" fill="none"/>
+    <path d="M256 102 C296 138 326 184 340 242" fill="none"/>
+    <path d="M256 102 L256 242" fill="none"/>
+    <!-- Soft highlight on left panel -->
+    <path d="M138 174 C156 144 188 124 222 116" fill="none" stroke="#F7B39C" stroke-width="7" opacity="0.5"/>
+  </g>
+
+</svg>

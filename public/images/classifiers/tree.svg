@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8B6F52" stop-opacity="0.24"/>
+      <stop offset="70%" stop-color="#8B6F52" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#8B6F52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="terracotta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DC6E56"/>
+      <stop offset="100%" stop-color="#B14431"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8BBCA4"/>
+      <stop offset="100%" stop-color="#53856E"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2C26B"/>
+      <stop offset="100%" stop-color="#C98934"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B7898"/>
+      <stop offset="100%" stop-color="#334B67"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CFA06A"/>
+      <stop offset="100%" stop-color="#9B6637"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#EADBC3"/>
+    </linearGradient>
+    
+  </defs>
+  <rect width="512" height="512" fill="#FBF7F0"/>
+  
+  <ellipse cx="256" cy="422" rx="116" ry="20" fill="url(#shadowGrad)"/>
+  <g stroke="#4E3829" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Sturdy trunk -->
+    <path d="M230 284 L222 414 C242 422 270 422 290 414 L282 284 Z" fill="url(#wood)"/>
+    <path d="M244 334 L214 298" stroke-width="6"/>
+    <path d="M268 320 L298 294" stroke-width="6"/>
+    <!-- Layered foliage clouds -->
+    <circle cx="176" cy="244" r="68" fill="#5A8C74"/>
+    <circle cx="336" cy="244" r="68" fill="#5A8C74"/>
+    <circle cx="256" cy="256" r="78" fill="#64987F"/>
+    <circle cx="204" cy="184" r="72" fill="url(#jade)"/>
+    <circle cx="308" cy="184" r="72" fill="url(#jade)"/>
+    <circle cx="256" cy="154" r="74" fill="#93C4AB"/>
+    <!-- Soft highlights -->
+    <path d="M214 122 C232 106 266 104 288 116" fill="none" stroke="#CBE6D6" stroke-width="9" opacity="0.7"/>
+    <circle cx="192" cy="218" r="10" fill="#E3A84F" stroke="none" opacity="0.8"/>
+    <circle cx="318" cy="204" r="9" fill="#E3A84F" stroke="none" opacity="0.8"/>
+    <circle cx="268" cy="168" r="8" fill="#E3A84F" stroke="none" opacity="0.8"/>
+  </g>
+
+</svg>

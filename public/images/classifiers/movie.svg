@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8B6F52" stop-opacity="0.24"/>
+      <stop offset="70%" stop-color="#8B6F52" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#8B6F52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="terracotta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DC6E56"/>
+      <stop offset="100%" stop-color="#B14431"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8BBCA4"/>
+      <stop offset="100%" stop-color="#53856E"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2C26B"/>
+      <stop offset="100%" stop-color="#C98934"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B7898"/>
+      <stop offset="100%" stop-color="#334B67"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CFA06A"/>
+      <stop offset="100%" stop-color="#9B6637"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#EADBC3"/>
+    </linearGradient>
+    
+  </defs>
+  <rect width="512" height="512" fill="#FBF7F0"/>
+  
+  <ellipse cx="256" cy="404" rx="145" ry="20" fill="url(#shadowGrad)"/>
+  <g stroke="#4E3829" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Film reel behind -->
+    <circle cx="348" cy="178" r="68" fill="url(#amber)"/>
+    <circle cx="348" cy="178" r="18" fill="url(#cream)"/>
+    <circle cx="348" cy="132" r="14" fill="#FBF7F0"/>
+    <circle cx="348" cy="224" r="14" fill="#FBF7F0"/>
+    <circle cx="302" cy="178" r="14" fill="#FBF7F0"/>
+    <circle cx="394" cy="178" r="14" fill="#FBF7F0"/>
+    <!-- Clapperboard body -->
+    <rect x="108" y="218" width="244" height="166" rx="14" fill="url(#navy)"/>
+    <!-- Clapperboard lower stripe bar -->
+    <rect x="108" y="218" width="244" height="34" fill="url(#cream)"/>
+    <path d="M140 218 L166 218 L152 252 L126 252 Z" fill="url(#terracotta)" stroke="none"/>
+    <path d="M196 218 L222 218 L208 252 L182 252 Z" fill="url(#terracotta)" stroke="none"/>
+    <path d="M252 218 L278 218 L264 252 L238 252 Z" fill="url(#terracotta)" stroke="none"/>
+    <path d="M308 218 L334 218 L320 252 L294 252 Z" fill="url(#terracotta)" stroke="none"/>
+    <rect x="108" y="218" width="244" height="34" fill="none"/>
+    <!-- Hinged top clapper arm -->
+    <g transform="rotate(-18 112 218)">
+      <rect x="108" y="180" width="244" height="34" rx="6" fill="url(#cream)"/>
+      <path d="M140 180 L166 180 L180 214 L154 214 Z" fill="url(#terracotta)" stroke="none"/>
+      <path d="M196 180 L222 180 L236 214 L210 214 Z" fill="url(#terracotta)" stroke="none"/>
+      <path d="M252 180 L278 180 L292 214 L266 214 Z" fill="url(#terracotta)" stroke="none"/>
+      <path d="M308 180 L334 180 L348 214 L322 214 Z" fill="url(#terracotta)" stroke="none"/>
+      <rect x="108" y="180" width="244" height="34" rx="6" fill="none"/>
+    </g>
+    <!-- Play icon in center of slate -->
+    <polygon points="212,286 212,346 266,316" fill="url(#amber)"/>
+  </g>
+
+</svg>

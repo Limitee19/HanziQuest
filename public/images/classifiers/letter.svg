@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8B6F52" stop-opacity="0.24"/>
+      <stop offset="70%" stop-color="#8B6F52" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#8B6F52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="terracotta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DC6E56"/>
+      <stop offset="100%" stop-color="#B14431"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8BBCA4"/>
+      <stop offset="100%" stop-color="#53856E"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2C26B"/>
+      <stop offset="100%" stop-color="#C98934"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B7898"/>
+      <stop offset="100%" stop-color="#334B67"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CFA06A"/>
+      <stop offset="100%" stop-color="#9B6637"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#EADBC3"/>
+    </linearGradient>
+    
+  </defs>
+  <rect width="512" height="512" fill="#FBF7F0"/>
+  
+  <ellipse cx="256" cy="382" rx="154" ry="20" fill="url(#shadowGrad)"/>
+  <g transform="rotate(-5 256 260)" stroke="#4E3829" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Small botanical sprig tucked behind -->
+    <path d="M352 164 C378 140 398 120 412 106" fill="none" stroke="url(#jade)" stroke-width="6"/>
+    <ellipse cx="384" cy="130" rx="14" ry="8" transform="rotate(-35 384 130)" fill="url(#jade)"/>
+    <ellipse cx="404" cy="144" rx="14" ry="8" transform="rotate(20 404 144)" fill="url(#jade)"/>
+    <!-- Envelope body -->
+    <rect x="96" y="162" width="320" height="206" rx="16" fill="url(#cream)"/>
+    <!-- Bottom fold lines -->
+    <path d="M102 362 L212 268" fill="none" stroke="#C5B091" stroke-width="3.5"/>
+    <path d="M410 362 L300 268" fill="none" stroke="#C5B091" stroke-width="3.5"/>
+    <!-- Top triangular flap -->
+    <path d="M100 168 L256 284 L412 168" fill="#F2E4CC"/>
+    <!-- Red wax seal -->
+    <circle cx="256" cy="274" r="34" fill="url(#terracotta)"/>
+    <circle cx="256" cy="274" r="24" fill="none" stroke="#F6CBB6" stroke-width="3" stroke-dasharray="5 4"/>
+    <circle cx="256" cy="274" r="10" fill="#A23928" stroke="none"/>
+  </g>
+
+</svg>

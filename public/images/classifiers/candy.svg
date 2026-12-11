@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8B6F52" stop-opacity="0.24"/>
+      <stop offset="70%" stop-color="#8B6F52" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#8B6F52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="terracotta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DC6E56"/>
+      <stop offset="100%" stop-color="#B14431"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8BBCA4"/>
+      <stop offset="100%" stop-color="#53856E"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2C26B"/>
+      <stop offset="100%" stop-color="#C98934"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B7898"/>
+      <stop offset="100%" stop-color="#334B67"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CFA06A"/>
+      <stop offset="100%" stop-color="#9B6637"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#EADBC3"/>
+    </linearGradient>
+    
+  </defs>
+  <rect width="512" height="512" fill="#FBF7F0"/>
+  
+  <ellipse cx="256" cy="368" rx="125" ry="20" fill="url(#shadowGrad)"/>
+  <g transform="rotate(-18 256 256)" stroke="#4E3829" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Left wrapper fan -->
+    <path d="M174 256 L92 204 L106 236 L82 256 L106 276 L92 308 Z" fill="#F6D79A"/>
+    <line x1="168" y1="256" x2="112" y2="236" stroke="#C88B3C" stroke-width="3"/>
+    <line x1="168" y1="256" x2="112" y2="276" stroke="#C88B3C" stroke-width="3"/>
+    <!-- Right wrapper fan -->
+    <path d="M338 256 L420 204 L406 236 L430 256 L406 276 L420 308 Z" fill="#F6D79A"/>
+    <line x1="344" y1="256" x2="400" y2="236" stroke="#C88B3C" stroke-width="3"/>
+    <line x1="344" y1="256" x2="400" y2="276" stroke="#C88B3C" stroke-width="3"/>
+    <!-- Round jewel candy center -->
+    <circle cx="256" cy="256" r="84" fill="url(#amber)"/>
+    <path d="M204 202 C226 184 268 182 298 198" fill="none" stroke="#FFF9E8" stroke-width="12" opacity="0.65"/>
+    <circle cx="298" cy="212" r="7" fill="#FFF9E8" stroke="none" opacity="0.8"/>
+    <!-- Candy swirl band -->
+    <path d="M180 282 C216 244 294 240 332 276" fill="none" stroke="url(#terracotta)" stroke-width="18" opacity="0.75"/>
+    <circle cx="256" cy="256" r="84" fill="none"/>
+  </g>
+
+</svg>

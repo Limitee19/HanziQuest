@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8B6F52" stop-opacity="0.24"/>
+      <stop offset="70%" stop-color="#8B6F52" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#8B6F52" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="terracotta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DC6E56"/>
+      <stop offset="100%" stop-color="#B14431"/>
+    </linearGradient>
+    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8BBCA4"/>
+      <stop offset="100%" stop-color="#53856E"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2C26B"/>
+      <stop offset="100%" stop-color="#C98934"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B7898"/>
+      <stop offset="100%" stop-color="#334B67"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CFA06A"/>
+      <stop offset="100%" stop-color="#9B6637"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#EADBC3"/>
+    </linearGradient>
+    
+  </defs>
+  <rect width="512" height="512" fill="#FBF7F0"/>
+  
+  <ellipse cx="256" cy="400" rx="135" ry="22" fill="url(#shadowGrad)"/>
+  <g stroke="#4E3829" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Flowing tail fin -->
+    <path d="M334 298 C388 286 426 320 422 364 C394 348 370 342 346 346 C362 372 356 402 326 410 C316 376 314 334 334 298 Z" fill="#F8E7D2"/>
+    <path d="M348 318 C378 320 398 332 410 350" fill="none" stroke="#D79E6B" stroke-width="3"/>
+    <!-- Pectoral fins -->
+    <path d="M210 212 C164 236 146 276 164 300 C192 288 214 264 226 234 Z" fill="#F8E7D2"/>
+    <path d="M254 176 C294 148 336 154 342 184 C312 200 284 202 258 196 Z" fill="#F8E7D2"/>
+    <!-- S-curved koi body -->
+    <path d="M126 164 C146 112 216 106 258 144 C300 182 292 238 338 282 C348 292 346 314 328 324 C296 340 250 302 222 260 C194 218 140 218 126 164 Z" fill="url(#cream)"/>
+    <!-- Orange koi patches -->
+    <path d="M150 132 C178 118 220 124 236 152 C214 174 176 184 150 162 Z" fill="url(#terracotta)" stroke="none"/>
+    <path d="M252 184 C282 198 292 242 272 268 C246 266 226 240 228 210 Z" fill="url(#terracotta)" stroke="none"/>
+    <path d="M292 278 C314 274 332 290 330 310 C308 318 292 304 292 278 Z" fill="url(#amber)" stroke="none"/>
+    <!-- Re-stroke body outline cleanly -->
+    <path d="M126 164 C146 112 216 106 258 144 C300 182 292 238 338 282 C348 292 346 314 328 324 C296 340 250 302 222 260 C194 218 140 218 126 164 Z" fill="none"/>
+    <!-- Dorsal fin ridge -->
+    <path d="M214 148 C246 164 268 198 286 244" fill="none" stroke="#D96A4B" stroke-width="6" opacity="0.65"/>
+    <!-- Eye & barbels -->
+    <circle cx="158" cy="156" r="8" fill="#4E3829"/>
+    <circle cx="155" cy="153" r="2.8" fill="#FFFDF8" stroke="none"/>
+    <path d="M128 168 C108 180 100 198 106 212" fill="none" stroke-width="3.5"/>
+    <path d="M134 178 C118 196 116 214 126 224" fill="none" stroke-width="3.5"/>
+  </g>
+
+</svg>
