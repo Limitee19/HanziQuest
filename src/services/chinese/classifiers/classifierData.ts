@@ -1470,9 +1470,14 @@ function filterClassifiersByScope(scope: ClassifierQuizScope, weakIds: string[])
   return CLASSIFIERS;
 }
 
-function pickSmartDistractors(correct: ClassifierItem, pool: ClassifierItem[], count: number): ClassifierItem[] {
+function pickSmartDistractors(
+  correct: ClassifierItem,
+  pool: ClassifierItem[],
+  count: number,
+  excludeIds: string[] = []
+): ClassifierItem[] {
   const chosen: ClassifierItem[] = [];
-  const used = new Set<string>([correct.id]);
+  const used = new Set<string>([correct.id, ...excludeIds]);
 
   // 1. Prioritaskan confusables yang memang sering tertukar
   for (const confId of shuffleArray(correct.confusables)) {
@@ -1503,6 +1508,15 @@ function pickSmartDistractors(correct: ClassifierItem, pool: ClassifierItem[], c
   }
 
   return chosen;
+}
+
+function dedupeById<T extends { id: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
 }
 
 /**
@@ -1548,8 +1562,13 @@ export function buildClassifierQuiz(
       ] as [ClassifierItem, ClassifierVisualItem[]][]) {
         if (out.length >= questionCount || cards.length === 0) break;
         const other = cl.id === clA.id ? clB : clA;
-        const extraDistractors = pickSmartDistractors(cl, CLASSIFIERS.filter((c) => c.id !== other.id), 2);
-        const options = shuffleArray([cl, other, ...extraDistractors]);
+        const extraDistractors = pickSmartDistractors(
+          cl,
+          CLASSIFIERS,
+          2,
+          [other.id]
+        );
+        const options = shuffleArray(dedupeById([cl, other, ...extraDistractors]));
         out.push({
           kind: 'image_to_cl',
           card: cards[0],
@@ -1582,7 +1601,7 @@ export function buildClassifierQuiz(
         kind: 'image_to_cl',
         card,
         correct,
-        options: shuffleArray([correct, ...distractors]),
+        options: shuffleArray(dedupeById([correct, ...distractors])),
       };
     });
   }

@@ -82,6 +82,7 @@ export function ClassifierQuizView({
   // Setup state
   const [scope, setScope] = useState<ClassifierQuizScope>('all');
   const [hideTextMode, setHideTextMode] = useState(false);
+  const [hidePinyinMode, setHidePinyinMode] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [showHintInMode2, setShowHintInMode2] = useState(false);
 
@@ -310,7 +311,7 @@ export function ClassifierQuizView({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2.5 border-t border-zinc-100 dark:border-[#24324E]">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 pt-2.5 border-t border-zinc-100 dark:border-[#24324E]">
             <label className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -318,7 +319,17 @@ export function ClassifierQuizView({
                 onChange={(e) => setHideTextMode(e.target.checked)}
                 className="rounded border-zinc-300 accent-[#E11D48] w-3.5 h-3.5"
               />
-              <span>Mode Visual Murni (sembunyikan Hanzi benda saat menebak)</span>
+              <span>Mode Visual Murni (sembunyikan Hanzi benda)</span>
+            </label>
+
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={hidePinyinMode}
+                onChange={(e) => setHidePinyinMode(e.target.checked)}
+                className="rounded border-zinc-300 accent-[#E11D48] w-3.5 h-3.5"
+              />
+              <span>Sembunyikan Pinyin (latih baca Hanzi saja)</span>
             </label>
 
             <label className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer select-none">
@@ -328,7 +339,7 @@ export function ClassifierQuizView({
                 onChange={(e) => setAutoSpeak(e.target.checked)}
                 className="rounded border-zinc-300 accent-[#E11D48] w-3.5 h-3.5"
               />
-              <span>Otomatis putar audio frasa setelah menjawab</span>
+              <span>Otomatis putar audio setelah menjawab</span>
             </label>
           </div>
         </div>
@@ -515,8 +526,8 @@ export function ClassifierQuizView({
           />
         </div>
 
-        {/* Stats + Toggle Visual Murni */}
-        <div className="flex items-center gap-2 text-xs font-bold">
+        {/* Stats + Toggle Visual Murni & Pinyin */}
+        <div className="flex items-center gap-2 text-xs font-bold flex-wrap">
           {currentQ.kind === 'image_to_cl' && (
             <button
               type="button"
@@ -532,6 +543,20 @@ export function ClassifierQuizView({
               <span className="hidden sm:inline">{hideTextMode ? 'Visual Murni' : 'Teks Aktif'}</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => setHidePinyinMode((v) => !v)}
+            className={`px-2.5 py-1 rounded-xl border inline-flex items-center gap-1 cursor-pointer text-[11px] ${
+              hidePinyinMode
+                ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300'
+                : 'bg-zinc-50 dark:bg-[#0B111E] border-zinc-200 dark:border-[#24324E] text-zinc-600 dark:text-zinc-400'
+            }`}
+            title="Sembunyikan Pinyin pada pilihan klasifier agar melatih baca Hanzi saja"
+          >
+            {hidePinyinMode ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            <span>{hidePinyinMode ? 'Tanpa Pinyin' : 'Pinyin Aktif'}</span>
+          </button>
 
           <span className="px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 inline-flex items-center gap-1">
             <Flame className="w-3.5 h-3.5" /> {streak}
@@ -601,7 +626,8 @@ export function ClassifierQuizView({
                     <span>Tebak murni dari ilustrasi di sebelah!</span>
                   </div>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    Jumlah: <strong className="font-serif text-sm text-zinc-800 dark:text-zinc-200">{currentQ.card.countZh}</strong> ({currentQ.card.countPinyin})
+                    Jumlah: <strong className="font-serif text-sm text-zinc-800 dark:text-zinc-200">{currentQ.card.countZh}</strong>
+                    {!hidePinyinMode && ` (${currentQ.card.countPinyin})`}
                   </p>
                 </div>
               )}
@@ -609,7 +635,7 @@ export function ClassifierQuizView({
           </div>
 
           {/* 4 Pilihan Klasifier */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+          <div key={`q-opts-${currentIdx}`} className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
             {currentQ.options.map((opt, idx) => {
               const isSelected = selectedIdx === idx;
               const isCorrectOpt = opt.id === currentQ.correct.id;
@@ -631,7 +657,7 @@ export function ClassifierQuizView({
 
               return (
                 <button
-                  key={opt.id}
+                  key={`${currentIdx}-${opt.id}-${idx}`}
                   type="button"
                   disabled={answered}
                   onClick={() => handleChoose(idx)}
@@ -640,10 +666,16 @@ export function ClassifierQuizView({
                   <span className="absolute top-2 left-2.5 text-[10px] font-bold opacity-50">
                     {idx + 1}
                   </span>
-                  <div className="font-serif text-3xl sm:text-4xl font-black leading-none mb-1.5">
+                  <div
+                    className={`font-serif text-3xl sm:text-4xl font-black leading-none ${
+                      !hidePinyinMode || answered ? 'mb-1.5' : 'py-1.5'
+                    }`}
+                  >
                     {opt.hanzi}
                   </div>
-                  <div className="font-mono text-xs font-bold opacity-85">{opt.pinyin}</div>
+                  {(!hidePinyinMode || answered) && (
+                    <div className="font-mono text-xs font-bold opacity-85">{opt.pinyin}</div>
+                  )}
                 </button>
               );
             })}
@@ -732,9 +764,15 @@ export function ClassifierQuizView({
               </span>
               <div className="text-left">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-mono text-xl font-extrabold text-indigo-700 dark:text-indigo-400">
-                    {currentQ.target.pinyin}
-                  </span>
+                  {(!hidePinyinMode || answered) ? (
+                    <span className="font-mono text-xl font-extrabold text-indigo-700 dark:text-indigo-400">
+                      {currentQ.target.pinyin}
+                    </span>
+                  ) : (
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300">
+                      Pinyin tersembunyi
+                    </span>
+                  )}
                   <SpeakButton text={currentQ.target.hanzi} className="w-5 h-5" />
                 </div>
                 <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
@@ -763,7 +801,7 @@ export function ClassifierQuizView({
           </div>
 
           {/* Grid 2x2 Kartu Ilustrasi */}
-          <div className="grid grid-cols-2 gap-3.5 max-w-xl mx-auto">
+          <div key={`q-img-opts-${currentIdx}`} className="grid grid-cols-2 gap-3.5 max-w-xl mx-auto">
             {currentQ.options.map((card, idx) => {
               const isSelected = selectedIdx === idx;
               const isCorrectOpt = card.id === currentQ.correctCard.id;
@@ -782,7 +820,7 @@ export function ClassifierQuizView({
 
               return (
                 <button
-                  key={card.id}
+                  key={`${currentIdx}-${card.id}-${idx}`}
                   type="button"
                   disabled={answered}
                   onClick={() => handleChoose(idx)}
