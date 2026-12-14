@@ -745,6 +745,7 @@ function loadQuizPool(): GameWord[] {
 function IntroCard({ item, onNext }: { item: Extract<SessionItem, { kind: 'intro' }>; onNext: () => void }) {
   const { word } = item;
   const [playing, setPlaying] = useState(false);
+  const [playingSentence, setPlayingSentence] = useState(false);
 
   const perChar = useMemo(() => getPerCharPinyin(word), [word]);
   const breakdowns = useMemo(
@@ -760,8 +761,22 @@ function IntroCard({ item, onNext }: { item: Extract<SessionItem, { kind: 'intro
 
   const speak = async () => {
     setPlaying(true);
-    await speakChineseOnline(word.hanzi);
-    setTimeout(() => setPlaying(false), 600);
+    try {
+      await speakChineseOnline(word.hanzi);
+    } finally {
+      setPlaying(false);
+    }
+  };
+
+  const speakSentence = async () => {
+    const sent = word.exampleSentences?.[0]?.hanzi;
+    if (!sent) return;
+    setPlayingSentence(true);
+    try {
+      await speakChineseOnline(sent);
+    } finally {
+      setPlayingSentence(false);
+    }
   };
 
   return (
@@ -940,11 +955,12 @@ function IntroCard({ item, onNext }: { item: Extract<SessionItem, { kind: 'intro
                 {word.exampleSentences[0].hanzi}
               </p>
               <button
-                onClick={() => speakChineseOnline(word.exampleSentences![0].hanzi)}
-                className="p-1 rounded text-zinc-400 hover:text-blue-600 shrink-0 cursor-pointer"
+                type="button"
+                onClick={speakSentence}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-blue-600 hover:bg-blue-100/60 dark:hover:bg-blue-900/40 shrink-0 cursor-pointer transition-colors"
                 title="Dengarkan kalimat"
               >
-                <Volume2 className="w-4 h-4" />
+                <Volume2 className={`w-4 h-4 ${playingSentence ? 'animate-pulse text-blue-500' : ''}`} />
               </button>
             </div>
             <p className="text-xs text-blue-600 dark:text-blue-400 font-medium">{word.exampleSentences[0].pinyin}</p>
@@ -1170,7 +1186,17 @@ function ProductionExercise({
           </span>
         </div>
 
-        <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{sentence.meaning}</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{sentence.meaning}</p>
+          <button
+            type="button"
+            onClick={() => speakChineseOnline(sentence.fullHanzi).catch(() => undefined)}
+            className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 shrink-0 cursor-pointer"
+            title="Dengarkan kalimat"
+          >
+            <Volume2 className="w-4 h-4" />
+          </button>
+        </div>
 
         {/* Slot jawaban */}
         <div

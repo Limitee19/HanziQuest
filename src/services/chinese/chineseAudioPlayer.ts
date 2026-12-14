@@ -115,45 +115,31 @@ class ChineseAudioPlayerService {
         resolve();
       };
 
-      const finishError = () => {
+      const fallbackToOnlineAndTts = () => {
         if (settled) return;
-        // LAPISAN TERAKHIR: TTS online zh-CN (Sound of Text via proxy Rust,
-        // tercache). Menyelamatkan perangkat tanpa voice Mandarin lokal.
-        speakChineseOnline(text).then((ok) => finish(ok ? 'idle' : 'error'));
+        this.notifyStatus('playing');
+        speakChineseOnline(text, { skipBundled: true, speed })
+          .then((ok) => finish(ok ? 'idle' : 'error'))
+          .catch(() => finish('error'));
       };
 
-      const fallbackToTts = () => {
-        if (typeof window === 'undefined' || !window.speechSynthesis) {
-          finishError();
-          return;
+      const cleanText = text.replace(/<[^>]*>/g, '').replace(/[“”"']/g, '').trim();
+      const lookupBundled = async (): Promise<string | null> => {
+        let url = await getAudioDataUrl(cleanText);
+        if (!url) {
+          const stripped = cleanText.replace(/[。！？.!?]+$/, '').trim();
+          if (stripped && stripped !== cleanText) {
+            url = await getAudioDataUrl(stripped);
+          }
         }
-        try {
-          const utterance = new SpeechSynthesisUtterance(text);
-          utterance.lang = 'zh-CN';
-          utterance.rate = speed;
-          utterance.pitch = 1.0;
-          utterance.onstart = () => this.notifyStatus('playing');
-          utterance.onend = () => finish('idle');
-          utterance.onerror = () => finishError();
-          window.speechSynthesis.speak(utterance);
-          // Beberapa WebView tidak pernah memicu onstart/onend — watchdog:
-          // jangan finish('error') selagi speechSynthesis SEDANG bicara/pending,
-          // dan beri waktu lebih longgar (2.5s) — mobile lambat memulai voice.
-          window.setTimeout(() => {
-            if (!settled && !window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
-              finishError();
-            }
-          }, 2500);
-        } catch {
-          finishError();
-        }
+        return url;
       };
 
-      getAudioDataUrl(text)
+      lookupBundled()
         .then((dataUrl) => {
           if (settled) return;
           if (!dataUrl) {
-            fallbackToTts();
+            fallbackToOnlineAndTts();
             return;
           }
           try {
@@ -167,21 +153,18 @@ class ChineseAudioPlayerService {
             this.currentAudio = audio;
             audio.playbackRate = Math.max(0.5, Math.min(2, speed));
             audio.onended = () => finish('idle');
-            audio.onerror = () => fallbackToTts();
+            audio.onerror = () => fallbackToOnlineAndTts();
             const p = audio.play();
-            if (p) p.catch(() => fallbackToTts());
-            // Autoplay ditolak WebView (belum ada gesture) — fallback TTS dijalankan
-            // lewat catch di atas; status 'playing' baru setelah play() benar-benar sukses.
             if (!p) {
               this.notifyStatus('playing');
             } else {
-              p.then(() => this.notifyStatus('playing')).catch(() => { /* fallback sudah jalan */ });
+              p.then(() => this.notifyStatus('playing')).catch(() => fallbackToOnlineAndTts());
             }
           } catch {
-            fallbackToTts();
+            fallbackToOnlineAndTts();
           }
         })
-        .catch(() => fallbackToTts());
+        .catch(() => fallbackToOnlineAndTts());
     });
   }
 }

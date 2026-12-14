@@ -1,6 +1,7 @@
 import { FULL_HSK_DATASET } from './dataset';
 import { ChineseWord } from './dataset/types';
 import { chineseAudioPlayer } from './chineseAudioPlayer';
+import { getAudioDataUrl } from './hanziAssets';
 import { scopedPrefKey } from '@/services/auth/accountScope';
 
 /**
@@ -257,8 +258,12 @@ const TTS_VERSION = 'v1'; // bump untuk membuang cache lama
 let ttsDbPromise: Promise<IDBDatabase | null> | null = null;
 const ttsMemoryCache = new Map<string, string>(); // key → data URL
 
-/** true bila provider online terakhir GAGAL (agar diulang di sesi berikutnya). */
+/** true bila provider online terakhir GAGAL (untuk arti Indonesia Sound of Text). */
 let ttsProviderFailed = false;
+/** null = belum dicek; false = endpoint /api/tts tidak tersedia (mis. Vite dev lokal / Tauri). */
+let sameOriginTtsAvailable: boolean | null = null;
+/** Token pemutaran agar klik cepat antar kata & kalimat tidak saling balapan. */
+let activeSpeakToken = 0;
 
 function openTtsDb(): Promise<IDBDatabase | null> {
   if (ttsDbPromise) return ttsDbPromise;
@@ -412,6 +417,7 @@ function objectUrlFromBytes(buf: ArrayBuffer): string {
 /** Reset status gagal provider agar sesi baru mencoba online lagi. */
 export function resetTtsNetworkState(): void {
   ttsProviderFailed = false;
+  sameOriginTtsAvailable = null;
 }
 
 // ── Manajemen cache TTS (dipakai halaman Settings) ─────────────────────────
@@ -518,11 +524,30 @@ export async function clearTtsCache(): Promise<TtsCacheInfo> {
 }
 
 /** Putar satu URL TTS; resolve(true) bila selesai normal, false bila gagal. */
-function playOnlineTts(url: string, timeoutMs: number): Promise<boolean> {
+function playOnlineTts(
+  url: string,
+  timeoutMs: number,
+  speed = 1.0,
+  token?: number,
+  noReferrer = false
+): Promise<boolean> {
   return new Promise((resolve) => {
     try {
+      if (token !== undefined && token !== activeSpeakToken) {
+        resolve(false);
+        return;
+      }
       stopOnlineTts();
-      const audio = new Audio(url);
+      const audio = new Audio();
+      if (noReferrer) {
+        try {
+          (audio as HTMLAudioElement & { referrerPolicy?: string }).referrerPolicy = 'no-referrer';
+        } catch {
+          /* abaikan browser lama */
+        }
+      }
+      audio.src = url;
+      audio.playbackRate = Math.max(0.5, Math.min(2, speed));
       ttsAudio = audio;
       let settled = false;
       const done = (ok: boolean) => {
@@ -536,8 +561,6 @@ function playOnlineTts(url: string, timeoutMs: number): Promise<boolean> {
       audio.onerror = () => done(false);
       const p = audio.play();
       if (p) p.catch(() => done(false));
-      // Watchdog: tidak ada event sampai batas waktu → anggap gagal agar
-      // rantai fallback bisa mencoba provider berikutnya.
       window.setTimeout(() => done(false), timeoutMs);
     } catch {
       resolve(false);
@@ -545,72 +568,193 @@ function playOnlineTts(url: string, timeoutMs: number): Promise<boolean> {
   });
 }
 
+/** Ambil audio MP3 dari Vercel serverless proxy same-origin (/api/tts). */
+async function fetchSameOriginTts(text: string, lang: 'zh-CN' | 'id'): Promise<ArrayBuffer | null> {
+  if (typeof window === 'undefined' || isTauriWebView()) return null;
+  if (sameOriginTtsAvailable === false) return null;
+  try {
+    const url = `/api/tts?q=${encodeURIComponent(text)}&tl=${encodeURIComponent(lang)}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(8500) });
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    // Di Vite dev server lokal, /api/tts di-rewrite ke index.html (text/html) atau 404.
+    if (res.status === 404 || ct.includes('text/html')) {
+      sameOriginTtsAvailable = false;
+      return null;
+    }
+    if (!res.ok || (!ct.includes('audio') && !ct.includes('mpeg'))) {
+      return null;
+    }
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength < 128) return null;
+    sameOriginTtsAvailable = true;
+    return buf;
+  } catch {
+    return null;
+  }
+}
+
+/** Fallback lokal via Web Speech API (zh-CN). */
+function speakChineseWebSpeech(text: string, speed = 0.95, token?: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined' || !window.speechSynthesis) {
+      resolve(false);
+      return;
+    }
+    if (token !== undefined && token !== activeSpeakToken) {
+      resolve(false);
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'zh-CN';
+      u.rate = Math.max(0.5, Math.min(2, speed));
+      const voices = window.speechSynthesis.getVoices();
+      const zhVoice = voices.find((v) => {
+        const l = (v.lang || '').toLowerCase();
+        return l.startsWith('zh') || (v.name || '').toLowerCase().includes('chinese');
+      });
+      if (zhVoice) u.voice = zhVoice;
+
+      let settled = false;
+      const done = (ok: boolean) => {
+        if (!settled) {
+          settled = true;
+          resolve(ok);
+        }
+      };
+      u.onend = () => done(true);
+      u.onerror = () => done(false);
+      window.speechSynthesis.speak(u);
+      // Watchdog jika WebView/OS tidak punya voice zh-CN & tidak memicu onend
+      window.setTimeout(() => {
+        if (!settled && !window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
+          done(false);
+        }
+      }, 2200);
+      window.setTimeout(() => done(true), Math.max(6000, text.length * 450));
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
 /**
- * Ucapkan teks Mandarin via TTS online (Sound of Text, voice zh-CN).
- * Lapisan TERAKHIR rantai suara kartu: dipakai bila MP3 offline tidak ada
- * DAN speechSynthesis lokal gagal (voice Mandarin tak terpasang) — terutama
- * di Android/WebView. Hasilnya di-cache berlapis seperti arti Indonesia.
- * Resolve true bila terdengar.
+ * Ucapkan teks Mandarin (kata tunggal maupun kalimat panjang) dengan rantai
+ * 5 lapis yang tahan blokir CSP/Referer/offline:
+ *  1) MP3 offline terbundle di /public/hanzi/audio (12.711 klip, 0ms)
+ *  2) Cache lokal (Memori → IndexedDB → Disk Tauri)
+ *  3) Proxy same-origin Vercel (/api/tts?q=...&tl=zh-CN) — Google TTS + Youdao
+ *  4) Streaming langsung Youdao DictVoice → Google Translate TTS (dev/Tauri)
+ *  5) Fallback Web Speech Synthesis lokal (zh-CN)
  */
-export async function speakChineseOnline(text: string): Promise<boolean> {
-  if (ttsProviderFailed) return false;
-  const clean = text.replace(/<[^>]*>/g, '').replace(/\[sound:[^\]]+\]/gi, '').trim();
+export async function speakChineseOnline(
+  text: string,
+  opts?: { skipBundled?: boolean; speed?: number }
+): Promise<boolean> {
+  const clean = text
+    .replace(/<[^>]*>/g, '')
+    .replace(/\[sound:[^\]]+\]/gi, '')
+    .replace(/[“”"']/g, '')
+    .trim();
   if (!clean) return false;
-  const timeout = Math.max(6000, clean.length * 250);
-  const key = `${TTS_VERSION}:sot-zh:${clean}`;
+
+  const speed = opts?.speed ?? 0.95;
+  const token = ++activeSpeakToken;
+  const timeout = Math.max(7000, clean.length * 420);
+  const key = `${TTS_VERSION}:zh-v2:${clean}`;
+
+  stopOnlineTts();
+  if (typeof window !== 'undefined' && window.speechSynthesis) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      /* abaikan */
+    }
+  }
 
   try {
-    // 1) Memori → 2) IndexedDB → 3) Disk Tauri
+    // 1) MP3 Offline terbundle (public/hanzi/audio — cocok untuk mayoritas kata & kalimat HSK)
+    if (!opts?.skipBundled) {
+      let bundledUrl = await getAudioDataUrl(clean);
+      if (!bundledUrl) {
+        const stripped = clean.replace(/[。！？.!?]+$/, '').trim();
+        if (stripped && stripped !== clean) {
+          bundledUrl = await getAudioDataUrl(stripped);
+        }
+      }
+      if (token !== activeSpeakToken) return false;
+      if (bundledUrl && (await playOnlineTts(bundledUrl, timeout, speed, token))) {
+        return true;
+      }
+    }
+
+    // 2) Cache Memori → IndexedDB → Disk Tauri
     const mem = ttsMemoryCache.get(key);
-    if (mem && (await playOnlineTts(mem, timeout))) return true;
+    if (mem && (await playOnlineTts(mem, timeout, speed, token))) return true;
+    if (token !== activeSpeakToken) return false;
+
     const idb = await idbGetAudio(key);
+    if (token !== activeSpeakToken) return false;
     if (idb && idb.byteLength > 0) {
       const url = arrayBufferToDataUrl(idb, 'audio/mpeg');
       ttsMemoryCache.set(key, url);
-      if (await playOnlineTts(url, timeout)) return true;
+      if (await playOnlineTts(url, timeout, speed, token)) return true;
     }
+
     const disk = await readTauriDiskCache(key);
+    if (token !== activeSpeakToken) return false;
     if (disk && disk.byteLength > 0) {
       idbPutAudio(key, disk);
       const url = objectUrlFromBytes(disk);
       ttsMemoryCache.set(key, url);
-      if (await playOnlineTts(url, timeout)) return true;
+      if (await playOnlineTts(url, timeout, speed, token)) return true;
     }
 
-    // 4) Sintesis online (voice zh-CN)
-    const res = await fetch('https://api.soundoftext.com/sounds', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ engine: 'Google', data: { text: clean, voice: 'zh-CN' } }),
-      signal: AbortSignal.timeout(9000),
-    });
-    if (!res.ok) {
-      ttsProviderFailed = true;
-      return false;
+    // 3) Same-Origin Vercel TTS Proxy (/api/tts — Google TTS tanpa Referer + fallback Youdao)
+    const proxyBytes = await fetchSameOriginTts(clean, 'zh-CN');
+    if (token !== activeSpeakToken) return false;
+    if (proxyBytes && proxyBytes.byteLength > 0) {
+      idbPutAudio(key, proxyBytes);
+      const url = arrayBufferToDataUrl(proxyBytes, 'audio/mpeg');
+      ttsMemoryCache.set(key, url);
+      if (await playOnlineTts(url, timeout, speed, token)) return true;
     }
-    const j = (await res.json().catch(() => null)) as SotSound | null;
-    const soundId = j?.id ?? null;
-    const location = soundId ? await pollSoundOfText(soundId) : null;
-    if (!location) {
-      ttsProviderFailed = true;
-      return false;
-    }
-    if (isTauriWebView()) {
-      const bytes = await fetchTauriBytes(location, key);
-      if (bytes && bytes.byteLength > 0) {
-        idbPutAudio(key, bytes);
-        const url = objectUrlFromBytes(bytes);
-        ttsMemoryCache.set(key, url);
-        if (await playOnlineTts(url, timeout)) return true;
+
+    // 4) Direct online MP3 fallback (berguna saat npm run dev lokal atau Tauri desktop)
+    const encoded = encodeURIComponent(clean);
+    const directCandidates: Array<{ url: string; noReferrer: boolean }> = [
+      { url: `https://dict.youdao.com/dictvoice?audio=${encoded}&le=zh`, noReferrer: false },
+      {
+        url: `https://translate.googleapis.com/translate_tts?ie=UTF-8&tl=zh-CN&client=gtx&q=${encoded}`,
+        noReferrer: true,
+      },
+      {
+        url: `https://translate.google.com/translate_tts?ie=UTF-8&tl=zh-CN&client=tw-ob&q=${encoded}`,
+        noReferrer: true,
+      },
+    ];
+
+    for (const cand of directCandidates) {
+      if (token !== activeSpeakToken) return false;
+      if (isTauriWebView()) {
+        const bytes = await fetchTauriBytes(cand.url, key);
+        if (bytes && bytes.byteLength > 0) {
+          idbPutAudio(key, bytes);
+          const url = objectUrlFromBytes(bytes);
+          ttsMemoryCache.set(key, url);
+          if (await playOnlineTts(url, timeout, speed, token)) return true;
+        }
       }
-      if (await playOnlineTts(location, timeout)) return true;
-    } else {
-      if (await playOnlineTts(location, timeout)) return true;
+      if (await playOnlineTts(cand.url, Math.min(timeout, 9000), speed, token, cand.noReferrer)) {
+        return true;
+      }
     }
-    ttsProviderFailed = true;
-    return false;
+
+    // 5) Fallback terakhir: Web Speech Synthesis lokal (zh-CN)
+    return await speakChineseWebSpeech(clean, speed, token);
   } catch {
-    return false;
+    return await speakChineseWebSpeech(clean, speed, token);
   }
 }
 
@@ -646,7 +790,16 @@ async function speakIndonesianOnline(text: string): Promise<void> {
     if (await playOnlineTts(url, timeout)) return;
   }
 
-  // 4) Sintesis online via Sound of Text (voice id-ID)
+  // 4) Same-origin proxy /api/tts (bebas CSP & Referer di Vercel)
+  const proxyIdBytes = await fetchSameOriginTts(text, 'id');
+  if (proxyIdBytes && proxyIdBytes.byteLength > 0) {
+    idbPutAudio(key, proxyIdBytes);
+    const url = arrayBufferToDataUrl(proxyIdBytes, 'audio/mpeg');
+    ttsMemoryCache.set(key, url);
+    if (await playOnlineTts(url, timeout)) return;
+  }
+
+  // 5) Fallback Sound of Text (khusus Tauri desktop / dev lokal)
   const soundId = await createSoundOfText(text);
   const location = soundId ? await pollSoundOfText(soundId) : null;
   if (location) {
