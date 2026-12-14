@@ -1,8 +1,13 @@
-import Database from '@tauri-apps/plugin-sql';
-import initSqlJsAsm from 'sql.js/dist/sql-asm.js';
+import type Database from '@tauri-apps/plugin-sql';
 
 let dbInstance: Database | null = null;
 let isTauriEnv = false;
+let tauriChecked = false;
+let bulkInitMode = false;
+
+export function setBulkDbInitMode(active: boolean) {
+  bulkInitMode = active;
+}
 
 // Web SQLite in-memory / local storage database instance (for browser preview)
 let webDbPromise: Promise<any> | null = null;
@@ -30,13 +35,22 @@ export async function isNativeSqliteAvailable(): Promise<boolean> {
 
 export async function getDb(): Promise<Database | null> {
   if (dbInstance) return dbInstance;
+  if (tauriChecked && !isTauriEnv) return null;
+  if (typeof window !== 'undefined' && !('__TAURI_INTERNALS__' in window) && !('__TAURI__' in window)) {
+    tauriChecked = true;
+    isTauriEnv = false;
+    return null;
+  }
   try {
-    // Attempt to load Tauri native SQLite plugin
-    dbInstance = await Database.load('sqlite:mandarin.db');
+    // Attempt to load Tauri native SQLite plugin only inside Tauri WebView
+    const { default: TauriDb } = await import('@tauri-apps/plugin-sql');
+    dbInstance = await TauriDb.load('sqlite:mandarin.db');
     isTauriEnv = true;
+    tauriChecked = true;
     return dbInstance;
   } catch {
     isTauriEnv = false;
+    tauriChecked = true;
     return null;
   }
 }
@@ -103,8 +117,11 @@ async function getWebSqliteDb(): Promise<any> {
   if (!webDbPromise) {
     webDbPromise = (async () => {
       try {
+        const [{ default: initSqlJsAsm }, binary] = await Promise.all([
+          import('sql.js/dist/sql-asm.js'),
+          loadSnapshotBinary(),
+        ]);
         const SQL = await initSqlJsAsm();
-        const binary = await loadSnapshotBinary();
         if (binary && binary.length > 0) {
           try {
             webDb = new SQL.Database(binary);
@@ -186,7 +203,11 @@ export async function executeSql(query: string, bindParams: any[] = [], skipSync
         } else {
           wdb.run(query);
         }
-        scheduleWebDbSnapshot(wdb, 600);
+        if (!bulkInitMode) {
+          scheduleWebDbSnapshot(wdb, 800);
+        } else {
+          pendingSaveDb = wdb;
+        }
       } catch (err) {
         console.warn('Web SQLite execute error:', err, { query: query.slice(0, 80) });
       }

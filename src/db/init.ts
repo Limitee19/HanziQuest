@@ -1,4 +1,4 @@
-import { executeSql, selectSql, flushWebDbSnapshot } from './client';
+import { executeSql, selectSql, flushWebDbSnapshot, setBulkDbInitMode } from './client';
 
 export interface AppMetadataRecord {
   key: string;
@@ -7,8 +7,28 @@ export interface AppMetadataRecord {
   updated_at?: string;
 }
 
+const DB_SCHEMA_VERSION_KEY = 'db_schema_version';
+const DB_SCHEMA_VERSION = 'v2_2026_12_account_scope';
+
 export async function initializeDatabase(): Promise<{ appStartDate: string }> {
+  // Fast-path: bila skema versi terbaru sudah terbentuk pada kunjungan sebelumnya,
+  // lewati 135+ query DDL + penulisan ulang snapshot DB agar startup < 5ms!
+  try {
+    const verRows = await selectSql<{ value: string }>(
+      `SELECT value FROM app_metadata WHERE key = ? LIMIT 1;`,
+      [DB_SCHEMA_VERSION_KEY]
+    );
+    if (verRows.length > 0 && verRows[0].value === DB_SCHEMA_VERSION) {
+      return { appStartDate: new Date().toISOString() };
+    }
+  } catch {
+    // Tabel app_metadata belum ada (instalasi pertama) — lanjutkan inisialisasi penuh
+  }
+
   console.log('Initializing SQLite database schema...');
+  let appStartDate = new Date().toISOString();
+  setBulkDbInitMode(true);
+  try {
 
   // 1. Create app_metadata table
   await executeSql(`
@@ -1018,11 +1038,23 @@ export async function initializeDatabase(): Promise<{ appStartDate: string }> {
   `);
 
   // Initialize or fetch permanent appStartDate
-  let appStartDate = await getOrInitAppStartDate();
+  appStartDate = await getOrInitAppStartDate();
 
   // Seed default financial categories Dan accounts if empty
   await seedDefaultData();
 
+  const schemaNow = new Date().toISOString();
+  await executeSql(
+    `INSERT OR REPLACE INTO app_metadata (key, value, created_at, updated_at) VALUES (?, ?, ?, ?);`,
+    [DB_SCHEMA_VERSION_KEY, DB_SCHEMA_VERSION, schemaNow, schemaNow],
+    true
+  );
+
+  } finally {
+    setBulkDbInitMode(false);
+  }
+
+  await flushWebDbSnapshot();
   console.log('Database initialization complete. appStartDate:', appStartDate);
   return { appStartDate };
 }
@@ -1241,9 +1273,6 @@ async function seedDefaultData() {
   // migrasi berjalan — lingkup fix data tidak sinkron antar akun.
   // ============================================================
   await migrateAccountScopedTables();
-
-  await flushWebDbSnapshot();
-  return { appStartDate: new Date().toISOString() };
 }
 
 async function migrateAccountScopedTables(): Promise<void> {

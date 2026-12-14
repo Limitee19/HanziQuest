@@ -176,80 +176,64 @@ function saveStoredLocalUsers(users: Array<StudentUser & { pinHash: string }>): 
   } catch {}
 }
 
+let defaultAdminSeeded = false;
+
 /**
- * Inisialisasi akun Master Admin default jika belum pernah dibuat sama sekali
+ * Inisialisasi akun Master Admin default lokal secara instan (tanpa memblokir jaringan saat login PIN).
  */
 export async function ensureDefaultAdminExists(): Promise<void> {
+  if (defaultAdminSeeded) return;
   const users = getStoredLocalUsers();
-  const defaultAdminHash = ENV_MASTER_PIN ? await hashPin(ENV_MASTER_PIN) : DEFAULT_MASTER_ADMIN_HASH;
+  const hasPrimary = users.some((u) => u.username === '260242649788');
+  const hasAlias = users.some((u) => u.username === 'admin');
 
-  // 1. Akun Admin Utama: 260242649788
-  if (!users.some((u) => u.username === '260242649788')) {
-    const adminAccount: StudentUser & { pinHash: string } = {
-      id: 'usr_admin_260242649788',
-      username: '260242649788',
-      displayName: 'Guru / Master Admin',
-      role: 'admin',
-      isActive: true,
-      avatar: '👑',
-      createdAt: Date.now(),
-      pinHash: defaultAdminHash,
-    };
-    users.unshift(adminAccount);
-  }
+  if (!hasPrimary || !hasAlias) {
+    const defaultAdminHash = ENV_MASTER_PIN ? await hashPin(ENV_MASTER_PIN) : DEFAULT_MASTER_ADMIN_HASH;
 
-  // 2. Alias Admin cadangan: admin
-  if (!users.some((u) => u.username === 'admin')) {
-    users.push({
-      id: 'usr_admin_master',
-      username: 'admin',
-      displayName: 'Guru / Admin',
-      role: 'admin',
-      isActive: true,
-      avatar: '👑',
-      createdAt: Date.now(),
-      pinHash: defaultAdminHash,
-    });
-  }
-
-  saveStoredLocalUsers(users);
-
-  // Sync juga ke Supabase jika terhubung
-  if (supabase) {
-    try {
-      await supabase.from('app_users').upsert([
-        {
-          id: 'usr_admin_260242649788',
-          username: '260242649788',
-          display_name: 'Guru / Master Admin',
-          role: 'admin',
-          pin_hash: defaultAdminHash,
-          is_active: true,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-        {
-          id: 'usr_admin_master',
-          username: 'admin',
-          display_name: 'Guru / Admin',
-          role: 'admin',
-          pin_hash: defaultAdminHash,
-          is_active: true,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-      ]);
-    } catch (err) {
-      console.warn('Sync admin accounts to Supabase failed (offline fallback active):', err);
+    // 1. Akun Admin Utama: 260242649788
+    if (!hasPrimary) {
+      const adminAccount: StudentUser & { pinHash: string } = {
+        id: 'usr_admin_260242649788',
+        username: '260242649788',
+        displayName: 'Guru / Master Admin',
+        role: 'admin',
+        isActive: true,
+        avatar: '👑',
+        createdAt: Date.now(),
+        pinHash: defaultAdminHash,
+      };
+      users.unshift(adminAccount);
     }
+
+    // 2. Alias Admin cadangan: admin
+    if (!hasAlias) {
+      users.push({
+        id: 'usr_admin_master',
+        username: 'admin',
+        displayName: 'Guru / Admin',
+        role: 'admin',
+        isActive: true,
+        avatar: '👑',
+        createdAt: Date.now(),
+        pinHash: defaultAdminHash,
+      });
+    }
+
+    saveStoredLocalUsers(users);
   }
+
+  defaultAdminSeeded = true;
 }
 
-// Inisialisasi otomatis akun default Dan sinkronisasi profil dari cloud saat browser pertama kali memuat modul
+// Inisialisasi lokal cepat (tanpa blocking network) saat modul dimuat
 if (typeof window !== 'undefined') {
-  ensureDefaultAdminExists().then(() => {
-    syncActiveUserProfileFromCloud().catch(() => {});
-  }).catch(() => {});
+  ensureDefaultAdminExists().catch(() => {});
+  // Tarik profil cloud secara santai di background hanya jika user sudah login
+  if (getActiveUser()) {
+    setTimeout(() => {
+      syncActiveUserProfileFromCloud().catch(() => {});
+    }, 1500);
+  }
 }
 
 /**

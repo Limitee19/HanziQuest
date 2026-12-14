@@ -21,12 +21,29 @@ export const MVP_LEVELS = ['1', '2', '3', '4', '5', '6'] as const;
 
 const wordMap = new Map<string, CourseWord>(ALL_WORDS.map((w) => [w.id, w]));
 
+// Ekstrak angka dari ID secara cepat (jauh lebih cepat daripada Intl localeCompare berulang)
+function numericIdOf(id: string): number {
+  let n = 0;
+  for (let i = 0; i < id.length; i++) {
+    const c = id.charCodeAt(i);
+    if (c >= 48 && c <= 57) n = n * 10 + (c - 48);
+  }
+  return n;
+}
+
 /** urutan kata per level: freq asc → id numeric, biar kata umum dulu */
 const byLevel = new Map<string, CourseWord[]>();
 for (const lv of MVP_LEVELS) {
-  const list = ALL_WORDS.filter((w) => w.level === lv);
-  list.sort((a, b) => a.freq - b.freq || a.id.localeCompare(b.id, 'en', { numeric: true }));
-  byLevel.set(lv, list);
+  byLevel.set(lv, []);
+}
+for (let i = 0; i < ALL_WORDS.length; i++) {
+  const w = ALL_WORDS[i];
+  const bucket = byLevel.get(w.level);
+  if (bucket) bucket.push(w);
+}
+for (const lv of MVP_LEVELS) {
+  const list = byLevel.get(lv)!;
+  list.sort((a, b) => a.freq - b.freq || numericIdOf(a.id) - numericIdOf(b.id) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 const groups: Group[] = [];

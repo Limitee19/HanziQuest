@@ -44,21 +44,25 @@ export const DbProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         // Sync and restore PIN code from SQLite app_metadata
         await syncAppLockFromDb();
 
-        // Start Auto-Sync Engine (background heartbeat, online reconnect handler, fresh install auto-pull)
-        initAutoSyncEngine();
-
         if (isMounted) {
           setAppStartDate(startDate);
           setIsInitialized(true);
         }
 
-        // One-time legacy repair: tokenize Anki card content Dan rebuild audio_urls
-        // (runs in background AFTER the UI is ready; idempotent via app_metadata marker)
-        repairAnkiCardMedia().catch((e) => console.warn('Anki card media repair failed:', e));
+        // Tunda background sync & repair sampai UI utama & PIN selesai render agar tidak lag di awal
+        const runDeferredMaintenance = () => {
+          if (!isMounted) return;
+          initAutoSyncEngine();
+          repairAnkiCardMedia().catch((e) => console.warn('Anki card media repair failed:', e));
+          repairDeckTranslations().catch((e) => console.warn('Translation repair failed:', e));
+        };
 
-        // One-time translation repair: arti campur Indonesia–Inggris di deck HSK
-        // dipetakan ulang EKSAK dari field notes asli (idempoten via marker)
-        repairDeckTranslations().catch((e) => console.warn('Translation repair failed:', e));
+        if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+          (window as unknown as { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => void })
+            .requestIdleCallback(runDeferredMaintenance, { timeout: 2200 });
+        } else {
+          setTimeout(runDeferredMaintenance, 1500);
+        }
       } catch (err: any) {
         console.error('Failed to initialize local database:', err);
         if (isMounted) {

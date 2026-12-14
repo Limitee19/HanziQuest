@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import {
   BookOpen,
   Flame,
@@ -20,18 +20,35 @@ import {
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { t, subscribeLanguageChange } from '@/services/localizationService';
-import { DeckLibraryView } from './decks/DeckLibraryView';
-import { LearnedVocabularyView } from './decks/LearnedVocabularyView';
-import { RadicalExplorerView } from './radicals/RadicalExplorerView';
-import { ClassifierHubView } from './classifiers/ClassifierHubView';
-import { PassiveListeningView } from './passive/PassiveListeningView';
-import { GamesHubView } from './games/GamesHubView';
-import { ProgramHarianView } from './program/ProgramHarianView';
-import { MiniTryoutView } from './tryout/MiniTryoutView';
-import type { TryoutLevel } from '@/services/chinese/tryout/tryoutService';
 import { RadicalMasteryCard } from './radicals/RadicalMasteryCard';
-import { AnkiImportModal } from './decks/AnkiImportModal';
-import { FlashcardStudySession } from './decks/FlashcardStudySession';
+import type { TryoutLevel } from '@/services/chinese/tryout/tryoutService';
+
+const DeckLibraryView = lazy(() => import('./decks/DeckLibraryView').then((m) => ({ default: m.DeckLibraryView })));
+const LearnedVocabularyView = lazy(() =>
+  import('./decks/LearnedVocabularyView').then((m) => ({ default: m.LearnedVocabularyView }))
+);
+const RadicalExplorerView = lazy(() =>
+  import('./radicals/RadicalExplorerView').then((m) => ({ default: m.RadicalExplorerView }))
+);
+const ClassifierHubView = lazy(() =>
+  import('./classifiers/ClassifierHubView').then((m) => ({ default: m.ClassifierHubView }))
+);
+const PassiveListeningView = lazy(() =>
+  import('./passive/PassiveListeningView').then((m) => ({ default: m.PassiveListeningView }))
+);
+const GamesHubView = lazy(() => import('./games/GamesHubView').then((m) => ({ default: m.GamesHubView })));
+const ProgramHarianView = lazy(() =>
+  import('./program/ProgramHarianView').then((m) => ({ default: m.ProgramHarianView }))
+);
+const MiniTryoutView = lazy(() => import('./tryout/MiniTryoutView').then((m) => ({ default: m.MiniTryoutView })));
+const AnkiImportModal = lazy(() => import('./decks/AnkiImportModal').then((m) => ({ default: m.AnkiImportModal })));
+const FlashcardStudySession = lazy(() =>
+  import('./decks/FlashcardStudySession').then((m) => ({ default: m.FlashcardStudySession }))
+);
+
+function SubTabFallback() {
+  return <div className="p-10 text-center text-xs text-zinc-400">Memuat modul…</div>;
+}
 import {
   fetchAnkiLearningOverviewStats,
   fetchDecks,
@@ -132,14 +149,16 @@ export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProp
   // If in study session mode
   if (activeDeckForStudy) {
     return (
-      <FlashcardStudySession
-        deckId={activeDeckForStudy.id}
-        deckName={activeDeckForStudy.name}
-        onExit={() => {
-          setActiveDeckForStudy(null);
-          loadData();
-        }}
-      />
+      <Suspense fallback={<SubTabFallback />}>
+        <FlashcardStudySession
+          deckId={activeDeckForStudy.id}
+          deckName={activeDeckForStudy.name}
+          onExit={() => {
+            setActiveDeckForStudy(null);
+            loadData();
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -587,61 +606,67 @@ export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProp
       )}
 
       {/* 1b. PROGRAM HARIAN TAB */}
-      {activeTab === 'program' && (
-        <ProgramHarianView
-          onOpenArena={(game, poolWordIds) => {
-            setArenaRequest({ game, poolWordIds, nonce: Date.now() });
-            setActiveTab('games');
-          }}
-          onOpenTryout={(lvl) => {
-            setTryoutPresetLevel(lvl);
-            setActiveTab('tryout');
-          }}
-          onOpenVocabWord={onOpenVocabWord}
-        />
-      )}
+      <Suspense fallback={<SubTabFallback />}>
+        {activeTab === 'program' && (
+          <ProgramHarianView
+            onOpenArena={(game, poolWordIds) => {
+              setArenaRequest({ game, poolWordIds, nonce: Date.now() });
+              setActiveTab('games');
+            }}
+            onOpenTryout={(lvl) => {
+              setTryoutPresetLevel(lvl);
+              setActiveTab('tryout');
+            }}
+            onOpenVocabWord={onOpenVocabWord}
+          />
+        )}
 
-      {/* 1c. SIMULASI MINI-TRYOUT HSK TAB */}
-      {activeTab === 'tryout' && (
-        <MiniTryoutView
-          initialLevel={tryoutPresetLevel}
-          onOpenProgram={() => setActiveTab('program')}
-        />
-      )}
+        {/* 1c. SIMULASI MINI-TRYOUT HSK TAB */}
+        {activeTab === 'tryout' && (
+          <MiniTryoutView
+            initialLevel={tryoutPresetLevel}
+            onOpenProgram={() => setActiveTab('program')}
+          />
+        )}
 
-      {/* 2. ANKI DECKS TAB */}
-      {activeTab === 'decks' && <DeckLibraryView />}
+        {/* 2. ANKI DECKS TAB */}
+        {activeTab === 'decks' && <DeckLibraryView />}
 
-      {/* 3. LEARNED VOCABULARY Dan HANZI TAB */}
-      {activeTab === 'learned' && <LearnedVocabularyView />}
+        {/* 3. LEARNED VOCABULARY Dan HANZI TAB */}
+        {activeTab === 'learned' && <LearnedVocabularyView />}
 
-      {/* 4. RADICAL EXPLORER TAB */}
-      {activeTab === 'radicals' && <RadicalExplorerView />}
+        {/* 4. RADICAL EXPLORER TAB */}
+        {activeTab === 'radicals' && <RadicalExplorerView />}
 
-      {/* 4b. CLASSIFIERS (量词) TAB */}
-      {activeTab === 'classifiers' && <ClassifierHubView onOpenVocabWord={onOpenVocabWord} />}
+        {/* 4b. CLASSIFIERS (量词) TAB */}
+        {activeTab === 'classifiers' && <ClassifierHubView onOpenVocabWord={onOpenVocabWord} />}
 
-      {/* 5. GAMES ARENA TAB */}
-      {activeTab === 'games' && (
-        <GamesHubView
-          key={arenaRequest?.nonce ?? 0}
-          initialGame={arenaRequest?.game}
-          poolWordIds={arenaRequest?.poolWordIds}
-        />
-      )}
+        {/* 5. GAMES ARENA TAB */}
+        {activeTab === 'games' && (
+          <GamesHubView
+            key={arenaRequest?.nonce ?? 0}
+            initialGame={arenaRequest?.game}
+            poolWordIds={arenaRequest?.poolWordIds}
+          />
+        )}
 
-      {/* 5. PASSIVE LISTENING TAB */}
-      {activeTab === 'passive' && <PassiveListeningView />}
+        {/* 5. PASSIVE LISTENING TAB */}
+        {activeTab === 'passive' && <PassiveListeningView />}
+      </Suspense>
 
       {/* Global Import Modal */}
-      <AnkiImportModal
-        isOpen={isImportModalOpen}
-        onClose={() => setIsImportModalOpen(false)}
-        onImportSuccess={() => {
-          setIsImportModalOpen(false);
-          loadData();
-        }}
-      />
+      {isImportModalOpen && (
+        <Suspense fallback={null}>
+          <AnkiImportModal
+            isOpen={isImportModalOpen}
+            onClose={() => setIsImportModalOpen(false)}
+            onImportSuccess={() => {
+              setIsImportModalOpen(false);
+              loadData();
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

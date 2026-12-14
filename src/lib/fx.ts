@@ -1,7 +1,6 @@
 /**
  * Audio FX Dan Tactile Feedback for Hanzi Quest style
  */
-import { speakChineseOnline } from '@/services/chinese/passiveLearningService';
 
 /** Native Mandarin Chinese pronunciation with unified 5-tier fallback (Offline MP3 -> /api/tts -> Youdao -> Google -> Web Speech) */
 export function speakHanzi(text: string) {
@@ -11,9 +10,12 @@ export function speakHanzi(text: string) {
   const clean = text.replace(/<[^>]*>/g, '').replace(/[“”"']/g, '').trim();
   if (!clean) return;
 
-  speakChineseOnline(clean).catch(() => {
-    fallbackSpeechSynthesis(clean);
-  });
+  // Dynamic import agar layar Login/PIN yang hanya butuh clickTick tidak ikut menarik dataset HSK
+  import('@/services/chinese/passiveLearningService')
+    .then((m) => m.speakChineseOnline(clean))
+    .catch(() => {
+      fallbackSpeechSynthesis(clean);
+    });
 }
 
 function fallbackSpeechSynthesis(text: string) {

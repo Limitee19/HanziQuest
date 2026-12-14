@@ -243,14 +243,15 @@ const EN_PHRASE_TRANSLATIONS: [RegExp, string][] = [
   [/^to like; to be fond of.*$/i, 'menyukai, menggemari (hobi)'],
 ];
 
+const EN_WORDS_RE =
+  /\b(they|them|their|he|she|him|her|inanimate|surname|primary|school|student|classifier|indicating|bound form|to demand|to coerce|inn|hotel|company|firm|corporation|dumpling|slightly|theater|cinema|grandma|adjacent|online|dozen|loanword)\b/i;
+
 /**
  * Deteksi apakah teks berbau bahasa Inggris murni
  */
 export function isEnglishText(text: string): boolean {
   if (!text) return false;
-  // Deteksi kata penanda Inggris
-  const enWords = /\b(they|them|their|he|she|him|her|inanimate|surname|primary|school|student|classifier|indicating|bound form|to demand|to coerce|inn|hotel|company|firm|corporation|dumpling|slightly|theater|cinema|grandma|adjacent|online|dozen|loanword)\b/i;
-  return enWords.test(text);
+  return EN_WORDS_RE.test(text);
 }
 
 /**
