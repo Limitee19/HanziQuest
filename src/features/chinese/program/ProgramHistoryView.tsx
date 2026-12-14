@@ -15,8 +15,14 @@ import {
   ArrowUpRight,
   Blocks,
   CalendarDays,
+  Check,
   CheckCircle2,
+  Copy,
+  Download,
   FastForward,
+  FileSpreadsheet,
+  Image as ImageIcon,
+  Layers,
   Mountain,
   RotateCcw,
   Search,
@@ -38,6 +44,13 @@ import {
   getHanziBreakdown,
   getPerCharPinyin,
 } from '@/services/chinese/radicals/hanziBreakdown';
+import {
+  downloadDailyVocabCsv,
+  downloadDailyVocabImage,
+  downloadDailyVocabText,
+  formatDailyVocabText,
+} from '@/services/chinese/program/dailyVocabExport';
+import { DailyDateFlashcardModal } from './DailyDateFlashcardModal';
 
 interface Props {
   onQueueChanged?: (notice: string) => Promise<void> | void;
@@ -71,6 +84,9 @@ export function ProgramHistoryView({ onQueueChanged, onOpenVocabWord }: Props) {
   const [selectedDate, setSelectedDate] = useState<string>(todayISO());
   const [expandedWordId, setExpandedWordId] = useState<string | null>(null);
   const [queuingId, setQueuingId] = useState<string | null>(null);
+  const [copiedDate, setCopiedDate] = useState<string | null>(null);
+  const [exportingImg, setExportingImg] = useState(false);
+  const [flashcardModalOpen, setFlashcardModalOpen] = useState(false);
 
   // Fast-Track tab filters
   const [ftSearch, setFtSearch] = useState('');
@@ -290,6 +306,107 @@ export function ProgramHistoryView({ onQueueChanged, onOpenVocabWord }: Props) {
                   <StatusBadge status={selectedDay.status} />
                 </div>
 
+                {/* Toolbar Aksi Khusus Tanggal Terpilih: Flashcard + Download PNG / Salin AI / TXT / CSV */}
+                {selectedDay.learnedWords.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/80 dark:border-zinc-800">
+                    <button
+                      type="button"
+                      onClick={() => setFlashcardModalOpen(true)}
+                      className="px-3.5 py-2 rounded-xl bg-[#E11D48] hover:bg-[#BE123C] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition-transform active:scale-95"
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                      Flashcard Tanggal Ini ({selectedDay.learnedWords.length})
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportingImg}
+                      onClick={async () => {
+                        setExportingImg(true);
+                        try {
+                          await downloadDailyVocabImage(
+                            selectedDay.date,
+                            formatShortDateID(selectedDay.date),
+                            selectedDay.learnedWords.map((e) => e.word)
+                          );
+                        } finally {
+                          setExportingImg(false);
+                        }
+                      }}
+                      className="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      title="Unduh gambar poster daftar kosakata baru tanggal ini (PNG tajam)"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                      {exportingImg ? 'Menyiapkan PNG…' : 'Unduh Gambar (PNG)'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const txt = formatDailyVocabText(
+                          selectedDay.date,
+                          formatShortDateID(selectedDay.date),
+                          selectedDay.learnedWords.map((e) => e.word)
+                        );
+                        try {
+                          await navigator.clipboard.writeText(txt);
+                          setCopiedDate(selectedDay.date);
+                          setTimeout(() => setCopiedDate(null), 2200);
+                        } catch {
+                          downloadDailyVocabText(
+                            selectedDay.date,
+                            formatShortDateID(selectedDay.date),
+                            selectedDay.learnedWords.map((e) => e.word)
+                          );
+                        }
+                      }}
+                      className="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      title="Salin daftar lengkap (Hanzi, Pinyin, arti, contoh) siap tempel ke AI"
+                    >
+                      {copiedDate === selectedDay.date ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-500" />
+                          <span className="text-emerald-600 dark:text-emerald-400">Tersalin!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                          Salin Teks (Siap AI)
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadDailyVocabText(
+                          selectedDay.date,
+                          formatShortDateID(selectedDay.date),
+                          selectedDay.learnedWords.map((e) => e.word)
+                        )
+                      }
+                      className="px-2.5 py-2 rounded-xl bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                      title="Unduh file daftar kosakata (.txt)"
+                    >
+                      <Download className="w-3.5 h-3.5 text-zinc-500" /> .TXT
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadDailyVocabCsv(
+                          selectedDay.date,
+                          selectedDay.learnedWords.map((e) => e.word)
+                        )
+                      }
+                      className="px-2.5 py-2 rounded-xl bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                      title="Unduh tabel .CSV (siap impor Anki / Quizlet / Excel)"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> .CSV
+                    </button>
+                  </div>
+                )}
+
                 {selectedDay.learnedWords.length === 0 ? (
                   <p className="py-6 text-center text-xs text-zinc-400">
                     Tidak ada kata baru yang dikenalkan pada tanggal ini.
@@ -383,6 +500,15 @@ export function ProgramHistoryView({ onQueueChanged, onOpenVocabWord }: Props) {
             )}
           </CardContent>
         </Card>
+      )}
+      {/* Modal Flashcard Khusus Kata Baru pada Tanggal Terpilih */}
+      {flashcardModalOpen && selectedDay && selectedDay.learnedWords.length > 0 && (
+        <DailyDateFlashcardModal
+          dateISO={selectedDay.date}
+          dateLabel={formatShortDateID(selectedDay.date)}
+          words={selectedDay.learnedWords.map((e) => e.word)}
+          onClose={() => setFlashcardModalOpen(false)}
+        />
       )}
     </div>
   );
