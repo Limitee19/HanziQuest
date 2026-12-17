@@ -51,6 +51,7 @@ import {
   answer,
   completeHealingRestDay,
   completeSession,
+  flushProgramSync,
   getDailyPlan,
   getProgramSummary,
   introduceWord,
@@ -193,13 +194,16 @@ export function ProgramHarianView({ onOpenArena, onOpenTryout, onOpenVocabWord }
     const seconds = plan ? Math.round((Date.now() - sessionStartRef.current) / 1000) : 0;
     const wasHealing = Boolean(plan?.isHealingDay);
     if (plan) {
-      await completeSession({
-        introduced: newCount,
-        reviewed: Math.max(0, total - newCount),
-        correct,
-        total,
-        durationSeconds: seconds,
-      });
+      await completeSession(
+        {
+          introduced: newCount,
+          reviewed: Math.max(0, total - newCount),
+          correct,
+          total,
+          durationSeconds: seconds,
+        },
+        plan.date
+      );
     }
     setDoneStats({ correct, total, seconds, newCount, wasHealing });
     const s = await getProgramSummary();
@@ -245,9 +249,11 @@ export function ProgramHarianView({ onOpenArena, onOpenTryout, onOpenVocabWord }
         plan={plan}
         onOpenArena={onOpenArena}
         onFinish={finishSession}
-        onCancel={() => {
+        onCancel={async () => {
+          await flushProgramSync();
           setPlan(null);
           setScreen('ready');
+          await refresh();
         }}
       />
     );
@@ -272,12 +278,17 @@ export function ProgramHarianView({ onOpenArena, onOpenTryout, onOpenVocabWord }
   return (
     <div className="space-y-4">
       {/* Header status */}
-      <div className="text-center space-y-1.5 py-2">
-        <div className="text-4xl">🎯</div>
+      <div className="flex flex-col items-center text-center gap-2 py-2">
+        <div
+          className="w-12 h-12 rounded-2xl bg-linear-to-br from-[#C0392B] to-[#991B1B] border border-amber-300/40 shadow-md shadow-rose-950/25 flex items-center justify-center select-none"
+          aria-hidden="true"
+        >
+          <span className="font-serif text-2xl font-black text-amber-100 leading-none">日</span>
+        </div>
         <h3 className="font-display text-xl font-bold text-zinc-900 dark:text-zinc-100">
           Program Harian
         </h3>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto leading-relaxed">
+        <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md text-center leading-relaxed">
           Kurikulum terpandu HSK 1–4 ({summary.target} kata baru/hari) dengan pengulangan bertangga:
           kenalan → kenali → ingat → kuasai → produksi.
         </p>
@@ -661,8 +672,9 @@ function SessionView({
       setCorrect(nextCorrect);
       setAnswered(nextAnswered);
       // Catat jawaban ke mesin SRS — kartu pengenalan tidak dinilai.
+      // Kunci tanggal ke plan.date agar sesi lewat tengah malam (00:00) tidak terpecah ke hari berikutnya.
       if (item.kind !== 'intro') {
-        await answer(item.progressId, wasCorrect);
+        await answer(item.progressId, wasCorrect, plan.date);
       }
       if (index + 1 >= items.length) {
         onFinish(nextCorrect, nextAnswered, newIds.size);
@@ -723,7 +735,9 @@ function SessionView({
       {/* key={index} wajib: tanpa ini React memakai ulang instance komponen saat
           dua soal berurutan berjenis sama, sehingga state `picked`/opsi soal
           sebelumnya ikut terbawa dan sesi bisa mentok. */}
-      {item.kind === 'intro' && <IntroCard key={index} item={item} onNext={() => advance(false)} />}
+      {item.kind === 'intro' && (
+        <IntroCard key={index} item={item} sessionDate={plan.date} onNext={() => advance(false)} />
+      )}
       {item.kind === 'quiz' && <QuizExercise key={index} item={item} onDone={advance} />}
       {item.kind === 'mastery' && (
         <MasteryCard key={index} item={item} dueWordIds={items.map((i) => i.progressId)} onOpenArena={onOpenArena} onDone={advance} />
@@ -742,7 +756,15 @@ function loadQuizPool(): GameWord[] {
 
 // ── Kartu pengenalan ────────────────────────────────────────────────────
 
-function IntroCard({ item, onNext }: { item: Extract<SessionItem, { kind: 'intro' }>; onNext: () => void }) {
+function IntroCard({
+  item,
+  sessionDate,
+  onNext,
+}: {
+  item: Extract<SessionItem, { kind: 'intro' }>;
+  sessionDate: string;
+  onNext: () => void;
+}) {
   const { word } = item;
   const [playing, setPlaying] = useState(false);
   const [playingSentence, setPlayingSentence] = useState(false);
@@ -971,7 +993,7 @@ function IntroCard({ item, onNext }: { item: Extract<SessionItem, { kind: 'intro
         <div className="space-y-1.5">
           <Button
             onClick={async () => {
-              await introduceWord(item.progressId);
+              await introduceWord(item.progressId, sessionDate);
               onNext();
             }}
             className="w-full justify-center"

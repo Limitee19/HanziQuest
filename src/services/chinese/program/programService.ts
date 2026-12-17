@@ -14,7 +14,7 @@
 // tetap muncul sampai dibayar) — tanpa penalti, cukup saran kurangi
 // target kata baru.
 // ====================================================================
-import { executeSql, selectSql } from '@/db/client';
+import { executeSql, selectSql, flushWebDbSnapshot } from '@/db/client';
 import type { ChineseWord } from '@/services/chinese/chineseDataset';
 import type { GameSentence } from '@/services/chinese/games/gameService';
 import { tokenizeSentence } from '@/services/chinese/games/gameService';
@@ -390,7 +390,28 @@ export async function syncProgramFromCloud(force = false): Promise<void> {
         );
       }
     }
+
+    // 3) Sinkronkan pengaturan dari cloud jika snapshot cloud lebih baru
+    const cloudSnap = notes[SETTINGS_CLOUD_SNAPSHOT_KEY];
+    if (cloudSnap && typeof cloudSnap.snapshot_at === 'number') {
+      try {
+        const localRaw = localStorage.getItem(scopedPrefKey(SETTINGS_LOCAL_BASE, userId));
+        const localObj = localRaw ? JSON.parse(localRaw) : null;
+        const localTs = typeof localObj?.snapshot_at === 'number' ? localObj.snapshot_at : 0;
+        if (!localObj || cloudSnap.snapshot_at > localTs) {
+          localStorage.setItem(scopedPrefKey(SETTINGS_LOCAL_BASE, userId), JSON.stringify(cloudSnap));
+        }
+      } catch {}
+    }
+
+    await flushWebDbSnapshot();
   } catch {}
+}
+
+/** Paksa flush snapshot IndexedDB lokal + dorong snapshot ke cloud (dipakai saat keluar sesi). */
+export async function flushProgramSync(): Promise<void> {
+  await flushWebDbSnapshot();
+  scheduleProgramDataPush(true);
 }
 
 export async function destroyProgramData(userId: string): Promise<void> {
@@ -421,8 +442,9 @@ async function pushProgramSnapshotToCloud(
 }
 
 async function persistSettings(userId: string, settings: ProgramSettings): Promise<void> {
+  const stamped = { ...settings, snapshot_at: Date.now() };
   try {
-    localStorage.setItem(scopedPrefKey(SETTINGS_LOCAL_BASE, userId), JSON.stringify(settings));
+    localStorage.setItem(scopedPrefKey(SETTINGS_LOCAL_BASE, userId), JSON.stringify(stamped));
   } catch {}
   void Promise.resolve(pushProgramSnapshotToCloud(userId, settings)).catch(() => {});
 }
@@ -813,9 +835,16 @@ export async function getDailyPlan(
     newQuota = 0;
   }
 
-  // Kata baru berikutnya dari kurikulum (yang belum punya progress).
+  // Kata baru berikutnya dari kurikulum (yang belum punya progress & tidak duplikat Hanzi dalam 1 sesi).
+  const seenNewHanzi = new Set<string>();
   const newEntries = curriculum
-    .filter((e) => !progressById.has(e.wordId))
+    .filter((e) => {
+      if (progressById.has(e.wordId)) return false;
+      const w = getCurriculumWord(e.wordId);
+      if (!w || seenNewHanzi.has(w.hanzi)) return false;
+      seenNewHanzi.add(w.hanzi);
+      return true;
+    })
     .slice(0, newQuota);
 
   // Pada Hari Healing, prioritaskan utang terlama + lapses tertinggi, lalu batasi ±15 menit.
@@ -874,6 +903,8 @@ export async function getDailyPlan(
 export async function introduceWord(progressId: string, date?: string): Promise<void> {
   const entry = getCurriculumOrder().find((e) => e.wordId === progressId);
   await insertProgress(progressId, entry?.orderIndex ?? 0, date || todayISO());
+  // Flush IndexedDB segera agar kata yang baru dikenalkan tidak hilang bila tab ditutup cepat
+  await flushWebDbSnapshot();
   scheduleProgramDataPush(false);
 }
 

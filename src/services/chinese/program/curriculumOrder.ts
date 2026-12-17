@@ -143,7 +143,17 @@ export function getCurriculumOrder(): CurriculumEntry[] {
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
 
-  orderCache = sorted.map((w, i) => ({ wordId: w.id, orderIndex: i }));
+  // Deduplikasi Hanzi kembar di dalam level HSK yang sama (mis. 习惯 h3_102 vs h3_256)
+  // agar sesi 15 kata selalu berisi 15 kosakata unik.
+  const seenLevelHanzi = new Set<string>();
+  const deduped = sorted.filter((w) => {
+    const key = `${w.hskLevel}:${w.hanzi}`;
+    if (seenLevelHanzi.has(key)) return false;
+    seenLevelHanzi.add(key);
+    return true;
+  });
+
+  orderCache = deduped.map((w, i) => ({ wordId: w.id, orderIndex: i }));
   return orderCache;
 }
 

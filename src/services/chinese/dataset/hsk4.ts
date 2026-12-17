@@ -203,4 +203,5 @@ export const HSK4_WORDS: ChineseWord[] = [
   w('h4_198', 4, '批评', 'pīpíng', ['mengkritik', 'menegur'], ['虚心接受别人的批评。', 'Xūxīn jiēshòu biérén de pīpíng.', 'Terima kritik orang lain dengan rendah hati.'], { pos: 'verba/nomina', emoji: '🗣️', en: ['criticize'] }),
   w('h4_199', 4, '社会', 'shèhuì', ['masyarakat', 'sosial'], ['大学毕业后要进入社会。', 'Dàxué bìyè hòu yào jìnrù shèhuì.', 'Setelah lulus kuliah akan terjun ke masyarakat.'], { pos: 'nomina', emoji: '🏙️', en: ['society'] }),
   w('h4_200', 4, '适应', 'shìyìng', ['beradaptasi', 'menyesuaikan'], ['我很快适应了新节奏。', 'Wǒ hěn kuài shìyìng le xīn jiézòu.', 'Aku cepat beradaptasi dengan ritme baru.'], { pos: 'verba', emoji: '🌿', en: ['adapt', 'get used to'] }),
+  w('h4_201', 4, '生活', 'shēnghuó', ['hidup', 'kehidupan', 'tinggal di'], ['我习惯了这里的生活。', 'Wǒ xíguàn le zhèlǐ de shēnghuó.', 'Aku sudah terbiasa dengan kehidupan di sini.'], { pos: 'verba/nomina', emoji: '🏡', en: ['life', 'live'] }),
 ];
