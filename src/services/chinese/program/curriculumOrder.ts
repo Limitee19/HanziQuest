@@ -135,9 +135,13 @@ export function getCurriculumOrder(): CurriculumEntry[] {
     } else if (a.hskLevel === 2 || a.hskLevel === 3) {
       const fa = FREQUENCY_INDEX.get(a.hanzi);
       const fb = FREQUENCY_INDEX.get(b.hanzi);
-      if (fa !== undefined && fb !== undefined && fa !== fb) return fa - fb;
-      if (fa !== undefined) return -1;
-      if (fb !== undefined) return 1;
+      if (fa !== undefined || fb !== undefined) {
+        if (fa !== undefined && fb !== undefined) {
+          if (fa !== fb) return fa - fb;
+        } else {
+          return fa !== undefined ? -1 : 1;
+        }
+      }
     }
     // Untuk HSK 4 (h4_001..h4_200), urutan id sudah disusun berdasarkan frekuensi tertinggi.
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;

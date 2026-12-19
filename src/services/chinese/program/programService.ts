@@ -561,7 +561,38 @@ export async function toggleHealingDay(date?: string): Promise<boolean> {
 
 // ── Progress rows (per-akun: row id `${uid}::${wordId}`) ────────────────
 
+const DUPLICATE_HSK3_ALIASES: Record<string, string> = {
+  h3_256: 'h3_102', // 习惯 (duplikat)
+  h3_260: 'h3_107', // 香蕉 (duplikat)
+  h3_198: 'h3_124', // 几乎 (duplikat)
+};
+
+async function pruneDuplicateProgressRows(userId: string): Promise<void> {
+  try {
+    const rows = await selectSql<{ id: string; word_id: string }>(
+      `SELECT id, word_id FROM chinese_program_progress WHERE user_id = ?;`,
+      [userId]
+    );
+    const presentIds = new Set(rows.map((r) => r.word_id || rawIdFromScopedRowId(r.id)));
+    let removed = false;
+    for (const [dupId, canonicalId] of Object.entries(DUPLICATE_HSK3_ALIASES)) {
+      if (presentIds.has(dupId) && presentIds.has(canonicalId)) {
+        await executeSql(
+          `DELETE FROM chinese_program_progress WHERE user_id = ? AND (word_id = ? OR id = ?);`,
+          [userId, dupId, scopedRowId(dupId, userId)],
+          true
+        );
+        removed = true;
+      }
+    }
+    if (removed) {
+      await flushWebDbSnapshot();
+    }
+  } catch {}
+}
+
 async function loadAllProgressRaw(userId: string): Promise<ProgramProgress[]> {
+  await pruneDuplicateProgressRows(userId);
   const rows = await selectSql<any>(
     `SELECT * FROM chinese_program_progress WHERE user_id = ? AND (source IS NULL OR source = '' OR source = 'program') ORDER BY order_index ASC;`,
     [userId]
@@ -835,13 +866,20 @@ export async function getDailyPlan(
     newQuota = 0;
   }
 
-  // Kata baru berikutnya dari kurikulum (yang belum punya progress & tidak duplikat Hanzi dalam 1 sesi).
+  // Kata baru berikutnya dari kurikulum: hindari wordId yang sudah punya progres
+  // MAUPUN Hanzi yang sudah pernah dipelajari/diluluskan di ID atau level lain
+  // (mis. duplikat lintas HSK atau duplikat internal), serta unik dalam 1 sesi.
+  const learnedHanzi = new Set<string>();
+  for (const p of progress) {
+    const pw = getCurriculumWord(p.id);
+    if (pw?.hanzi) learnedHanzi.add(pw.hanzi);
+  }
   const seenNewHanzi = new Set<string>();
   const newEntries = curriculum
     .filter((e) => {
       if (progressById.has(e.wordId)) return false;
       const w = getCurriculumWord(e.wordId);
-      if (!w || seenNewHanzi.has(w.hanzi)) return false;
+      if (!w || learnedHanzi.has(w.hanzi) || seenNewHanzi.has(w.hanzi)) return false;
       seenNewHanzi.add(w.hanzi);
       return true;
     })
