@@ -51,6 +51,8 @@ import {
   formatDailyVocabText,
 } from '@/services/chinese/program/dailyVocabExport';
 import { DailyDateFlashcardModal } from './DailyDateFlashcardModal';
+import { HistoryWordDetailModal } from './HistoryWordDetailModal';
+import type { ChineseWord } from '@/services/chinese/dataset/types';
 
 interface Props {
   onQueueChanged?: (notice: string) => Promise<void> | void;
@@ -77,7 +79,7 @@ function formatDayNum(iso: string): string {
   return iso.slice(8, 10);
 }
 
-export function ProgramHistoryView({ onQueueChanged, onOpenVocabWord }: Props) {
+export function ProgramHistoryView({ onQueueChanged }: Props) {
   const [data, setData] = useState<ProgramTransparencyData | null>(null);
   const [loading, setLoading] = useState(true);
   const [subTab, setSubTab] = useState<'daily' | 'fasttrack'>('daily');
@@ -87,6 +89,11 @@ export function ProgramHistoryView({ onQueueChanged, onOpenVocabWord }: Props) {
   const [copiedDate, setCopiedDate] = useState<string | null>(null);
   const [exportingImg, setExportingImg] = useState(false);
   const [flashcardModalOpen, setFlashcardModalOpen] = useState(false);
+  const [detailModalState, setDetailModalState] = useState<{
+    words: ChineseWord[];
+    initialIndex: number;
+    contextLabel: string;
+  } | null>(null);
 
   // Fast-Track tab filters
   const [ftSearch, setFtSearch] = useState('');
@@ -413,7 +420,7 @@ export function ProgramHistoryView({ onQueueChanged, onOpenVocabWord }: Props) {
                   </p>
                 ) : (
                   <div className="space-y-2">
-                    {selectedDay.learnedWords.map((entry) => (
+                    {selectedDay.learnedWords.map((entry, idx) => (
                       <WordLogRow
                         key={entry.word.id}
                         entry={entry}
@@ -423,7 +430,13 @@ export function ProgramHistoryView({ onQueueChanged, onOpenVocabWord }: Props) {
                         }
                         queuing={queuingId === entry.word.id}
                         onRequeue={() => handleRequeueWord(entry)}
-                        onOpenVocab={onOpenVocabWord ? () => onOpenVocabWord(entry.word.hanzi) : undefined}
+                        onOpenDetail={() =>
+                          setDetailModalState({
+                            words: selectedDay.learnedWords.map((e) => e.word),
+                            initialIndex: idx,
+                            contextLabel: `${formatShortDateID(selectedDay.date)} (${selectedDay.date})`,
+                          })
+                        }
                       />
                     ))}
                   </div>
@@ -482,7 +495,7 @@ export function ProgramHistoryView({ onQueueChanged, onOpenVocabWord }: Props) {
               </p>
             ) : (
               <div className="max-h-96 overflow-y-auto pr-1 space-y-2">
-                {filteredFastTracked.map((entry) => (
+                {filteredFastTracked.map((entry, idx) => (
                   <WordLogRow
                     key={entry.word.id}
                     entry={entry}
@@ -492,7 +505,13 @@ export function ProgramHistoryView({ onQueueChanged, onOpenVocabWord }: Props) {
                     }
                     queuing={queuingId === entry.word.id}
                     onRequeue={() => handleRequeueWord(entry)}
-                    onOpenVocab={onOpenVocabWord ? () => onOpenVocabWord(entry.word.hanzi) : undefined}
+                    onOpenDetail={() =>
+                      setDetailModalState({
+                        words: filteredFastTracked.map((e) => e.word),
+                        initialIndex: idx,
+                        contextLabel: 'Kata Fast-Track',
+                      })
+                    }
                     isFastTrackList
                   />
                 ))}
@@ -508,6 +527,16 @@ export function ProgramHistoryView({ onQueueChanged, onOpenVocabWord }: Props) {
           dateLabel={formatShortDateID(selectedDay.date)}
           words={selectedDay.learnedWords.map((e) => e.word)}
           onClose={() => setFlashcardModalOpen(false)}
+        />
+      )}
+
+      {/* Popup Detail Kata In-Page + Navigasi Prev/Next */}
+      {detailModalState && (
+        <HistoryWordDetailModal
+          words={detailModalState.words}
+          initialIndex={detailModalState.initialIndex}
+          contextLabel={detailModalState.contextLabel}
+          onClose={() => setDetailModalState(null)}
         />
       )}
     </div>
@@ -576,7 +605,7 @@ function WordLogRow({
   onToggleExpand,
   queuing,
   onRequeue,
-  onOpenVocab,
+  onOpenDetail,
   isFastTrackList,
 }: {
   entry: TrackedWordEntry;
@@ -584,7 +613,7 @@ function WordLogRow({
   onToggleExpand: () => void;
   queuing: boolean;
   onRequeue: () => void;
-  onOpenVocab?: () => void;
+  onOpenDetail?: () => void;
   isFastTrackList?: boolean;
 }) {
   const { word, progress } = entry;
@@ -596,10 +625,10 @@ function WordLogRow({
       <div className="flex items-start justify-between gap-2">
         <button
           type="button"
-          onClick={onOpenVocab}
-          disabled={!onOpenVocab}
-          title={onOpenVocab ? `Buka "${word.hanzi}" di tab Kosakata` : undefined}
-          className={`min-w-0 flex-1 text-left group ${onOpenVocab ? 'cursor-pointer' : 'cursor-default'}`}
+          onClick={onOpenDetail}
+          disabled={!onOpenDetail}
+          title={onOpenDetail ? `Lihat detail, goresan & radikal "${word.hanzi}"` : undefined}
+          className={`min-w-0 flex-1 text-left group ${onOpenDetail ? 'cursor-pointer' : 'cursor-default'}`}
         >
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-lg font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-[#C0392B] dark:group-hover:text-rose-400 transition-colors">
@@ -622,7 +651,7 @@ function WordLogRow({
                   : 'Lulus'
                 : STAGE_LABELS[progress.stage] || progress.stage}
             </span>
-            {onOpenVocab && (
+            {onOpenDetail && (
               <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400 opacity-0 group-hover:opacity-100 group-hover:text-[#C0392B] dark:group-hover:text-rose-400 transition" />
             )}
           </div>
