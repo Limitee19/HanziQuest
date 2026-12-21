@@ -1,4 +1,4 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import {
   BookOpen,
   Flame,
@@ -17,6 +17,8 @@ import {
   GraduationCap,
   Shapes,
   Library,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -103,6 +105,56 @@ export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProp
   // Modals Dan Active Study
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [activeDeckForStudy, setActiveDeckForStudy] = useState<DeckItem | null>(null);
+
+  // Horizontal scroll helper untuk bar Sub-Navigation Tabs (support mouse wheel, tombol < >, & swipe)
+  const tabsScrollRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateTabScrollState = useCallback(() => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+
+    updateTabScrollState();
+
+    // Konversi gulir roda mouse vertikal menjadi gulir horizontal saat kursor berada di bar tab
+    const handleWheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        el.scrollLeft += e.deltaY;
+        updateTabScrollState();
+      }
+    };
+
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    el.addEventListener('scroll', updateTabScrollState, { passive: true });
+    window.addEventListener('resize', updateTabScrollState);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(updateTabScrollState);
+      ro.observe(el);
+    }
+
+    return () => {
+      el.removeEventListener('wheel', handleWheel);
+      el.removeEventListener('scroll', updateTabScrollState);
+      window.removeEventListener('resize', updateTabScrollState);
+      ro?.disconnect();
+    };
+  }, [updateTabScrollState, stats.totalDecks, stats.totalCards, activeDeckForStudy]);
+
+  const scrollTabsBy = (delta: number) => {
+    tabsScrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -225,8 +277,26 @@ export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProp
         </div>
       )}
 
-      {/* Sub-Navigation Tabs */}
-      <div className="flex items-center gap-1.5 sm:gap-2 border-b border-zinc-200 dark:border-[#24324E] pb-3 overflow-x-auto no-scrollbar">
+      {/* Sub-Navigation Tabs (support mouse wheel, tombol panah < >, & geser sentuh) */}
+      <div className="relative border-b border-zinc-200 dark:border-[#24324E] pb-3">
+        {canScrollLeft && (
+          <button
+            type="button"
+            onClick={() => scrollTabsBy(-260)}
+            aria-label="Geser tab ke kiri"
+            className="absolute left-0 top-0 bottom-3 z-10 px-1.5 flex items-center bg-linear-to-r from-[#FAF9F6] via-[#FAF9F6]/95 to-transparent dark:from-[#090D16] dark:via-[#090D16]/95 cursor-pointer group"
+          >
+            <span className="w-7 h-7 rounded-full bg-white dark:bg-[#151E32] border border-zinc-200 dark:border-[#2D3D60] shadow-sm flex items-center justify-center text-zinc-700 dark:text-zinc-200 group-hover:border-[#E11D48] group-hover:text-[#E11D48] transition">
+              <ChevronLeft className="w-4 h-4" />
+            </span>
+          </button>
+        )}
+
+        <div
+          ref={tabsScrollRef}
+          className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto scroll-smooth pb-1"
+          style={{ scrollbarWidth: 'thin' }}
+        >
         <button
           onClick={() => setActiveTab('dashboard')}
           className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
@@ -345,6 +415,20 @@ export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProp
           <Headphones className="w-3.5 h-3.5" />
           Belajar Pasif
         </button>
+        </div>
+
+        {canScrollRight && (
+          <button
+            type="button"
+            onClick={() => scrollTabsBy(260)}
+            aria-label="Geser tab ke kanan"
+            className="absolute right-0 top-0 bottom-3 z-10 px-1.5 flex items-center bg-linear-to-l from-[#FAF9F6] via-[#FAF9F6]/95 to-transparent dark:from-[#090D16] dark:via-[#090D16]/95 cursor-pointer group"
+          >
+            <span className="w-7 h-7 rounded-full bg-white dark:bg-[#151E32] border border-zinc-200 dark:border-[#2D3D60] shadow-sm flex items-center justify-center text-zinc-700 dark:text-zinc-200 group-hover:border-[#E11D48] group-hover:text-[#E11D48] transition">
+              <ChevronRight className="w-4 h-4" />
+            </span>
+          </button>
+        )}
       </div>
 
       {/* 1. DASHBOARD TAB */}
