@@ -163,7 +163,9 @@ export function HistoryWordDetailModal({
                 {currentWord.pinyin}
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 dark:bg-rose-950/60 text-[#C0392B] dark:text-[#FB7185] border border-rose-200 dark:border-rose-900">
-                HSK {currentWord.hskLevel}
+                {currentWord.tags?.some((t) => t.startsWith('Bab '))
+                  ? currentWord.tags.join(', ')
+                  : `HSK ${currentWord.hskLevel}`}
               </span>
             </div>
           </div>

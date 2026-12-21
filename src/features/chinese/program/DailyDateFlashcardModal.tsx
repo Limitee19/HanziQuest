@@ -25,6 +25,18 @@ interface DailyDateFlashcardModalProps {
   dateLabel: string;
   words: ChineseWord[];
   onClose: () => void;
+  /** Opsional: ubah label badge atas (default: 'Flashcard Tanggal Khusus') */
+  badgeLabel?: string;
+  /** Opsional: ubah judul modal */
+  title?: string;
+  /** Opsional: ubah subjudul di sebelah badge */
+  subtitle?: string;
+  /** Opsional: catatan saat selesai */
+  doneNote?: string;
+  /** Opsional: label chip kiri atas per kartu (mis. 'Bab 3 · n.') */
+  cardTagFn?: (word: ChineseWord) => string;
+  /** Opsional: callback saat user menilai kartu (untuk sinkron status hafalan Buku Kuliah) */
+  onWordRated?: (wordId: string, known: boolean) => void;
 }
 
 function shuffleWords<T>(arr: T[]): T[] {
@@ -41,6 +53,12 @@ export function DailyDateFlashcardModal({
   dateLabel,
   words,
   onClose,
+  badgeLabel,
+  title,
+  subtitle,
+  doneNote,
+  cardTagFn,
+  onWordRated,
 }: DailyDateFlashcardModalProps) {
   const { sound, arcade } = usePrefs();
 
@@ -97,6 +115,7 @@ export function DailyDateFlashcardModal({
   const handleRate = (known: boolean) => {
     if (!currentWord || !isFlipped) return;
     setTotalAttempts((n) => n + 1);
+    onWordRated?.(currentWord.id, known);
 
     if (known) {
       playSuccessChime(sound);
@@ -184,14 +203,14 @@ export function DailyDateFlashcardModal({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900/60 text-[11px] font-extrabold text-[#C0392B] dark:text-[#FB7185]">
-                Flashcard Tanggal Khusus
+                {badgeLabel || 'Flashcard Tanggal Khusus'}
               </span>
               <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
-                {dateLabel} ({dateISO})
+                {subtitle || `${dateLabel} (${dateISO})`}
               </span>
             </div>
             <h3 className="text-base sm:text-lg font-extrabold text-zinc-900 dark:text-zinc-100 mt-1">
-              Hafalan {totalUnique} Kata Baru Hari Ini
+              {title || `Hafalan ${totalUnique} Kata Baru Hari Ini`}
             </h3>
           </div>
           <button
@@ -289,10 +308,10 @@ export function DailyDateFlashcardModal({
             </div>
             <div className="space-y-1">
               <h4 className="font-serif text-2xl font-black text-zinc-900 dark:text-zinc-100">
-                Semua {totalUnique} Kata Tanggal {dateLabel} Tuntas!
+                Semua {totalUnique} Kata {dateLabel} Tuntas!
               </h4>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Latihan cepat selesai (tidak mengubah jadwal SRS Program Harian).
+                {doneNote || 'Latihan cepat selesai (tidak mengubah jadwal SRS Program Harian).'}
               </p>
             </div>
 
@@ -349,8 +368,9 @@ export function DailyDateFlashcardModal({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="px-2.5 py-0.5 rounded-lg bg-zinc-100 dark:bg-[#0B111E] text-[11px] font-bold text-zinc-600 dark:text-zinc-300">
-                  HSK {currentWord.hskLevel}
-                  {currentWord.partOfSpeech ? ` · ${currentWord.partOfSpeech}` : ''}
+                  {cardTagFn
+                    ? cardTagFn(currentWord)
+                    : `HSK ${currentWord.hskLevel}${currentWord.partOfSpeech ? ` · ${currentWord.partOfSpeech}` : ''}`}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button

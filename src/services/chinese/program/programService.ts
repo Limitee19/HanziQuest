@@ -53,6 +53,8 @@ export interface HolidaySprintSettings {
 export interface ProgramSettings {
   daily_new_target: number;
   program_started_on: string | null;
+  /** Tanggal mulai rutin harian (hari tanpa sesi sebelum tanggal ini dianggap uji coba, bukan bolos). */
+  routine_started_on?: string | null;
   streak_days: number;
   last_completed_on: string | null;
   holiday_sprint?: HolidaySprintSettings;
@@ -129,7 +131,7 @@ export interface TrackedWordEntry {
   progress: ProgramProgress;
 }
 
-export type DayAttendanceStatus = 'active' | 'healing' | 'missed' | 'today_pending';
+export type DayAttendanceStatus = 'active' | 'healing' | 'missed' | 'today_pending' | 'warmup';
 
 export interface DailyHistoryDay {
   date: string;
@@ -142,9 +144,24 @@ export interface DailyHistoryDay {
   learnedWords: TrackedWordEntry[];
 }
 
+export interface WeeklyReviewBucket {
+  id: string;
+  label: string;
+  startDate: string;
+  endDate: string;
+  isWarmup: boolean;
+  activeDays: number;
+  totalDaysInRange: number;
+  words: TrackedWordEntry[];
+  weakWordsCount: number;
+  masteredOrProductionCount: number;
+}
+
 export interface ProgramTransparencyData {
   startedOn: string | null;
+  routineStartedOn: string | null;
   days: DailyHistoryDay[];
+  weeks: WeeklyReviewBucket[];
   activeDaysCount: number;
   healingDaysCount: number;
   missedDaysCount: number;
@@ -172,6 +189,14 @@ export function addDaysISO(iso: string, days: number): string {
   const [y, m, d] = iso.split('-').map(Number);
   const dt = new Date(y, m - 1, d + days);
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+export function daysBetweenISO(startISO: string, endISO: string): number {
+  const [y1, m1, d1] = startISO.split('-').map(Number);
+  const [y2, m2, d2] = endISO.split('-').map(Number);
+  const t1 = Date.UTC(y1, m1 - 1, d1);
+  const t2 = Date.UTC(y2, m2 - 1, d2);
+  return Math.round((t2 - t1) / 86400000);
 }
 
 const GRADUATED_DUE = '9999-12-31';
@@ -473,6 +498,7 @@ export async function loadSettings(): Promise<ProgramSettings> {
         settings = {
           daily_new_target: snap.daily_new_target ?? 15,
           program_started_on: snap.program_started_on ?? null,
+          routine_started_on: snap.routine_started_on ?? null,
           streak_days: snap.streak_days ?? 0,
           last_completed_on: snap.last_completed_on ?? null,
           holiday_sprint: normalizeHolidaySprint(snap.holiday_sprint),
@@ -531,6 +557,23 @@ export async function updateDailyTarget(dailyNewTarget: number): Promise<void> {
   const settings = await loadSettings();
   const next: ProgramSettings = { ...settings, daily_new_target: dailyNewTarget };
   await persistSettings(userId, next);
+}
+
+/** Atur tanggal mulai coba program & tanggal mulai konsisten harian (untuk riwayat & ulasan mingguan). */
+export async function updateProgramStartDates(
+  programStartedOn: string,
+  routineStartedOn?: string | null
+): Promise<void> {
+  const userId = getActiveUserId();
+  const settings = await loadSettings();
+  const next: ProgramSettings = {
+    ...settings,
+    program_started_on: programStartedOn || settings.program_started_on,
+    routine_started_on:
+      routineStartedOn !== undefined ? routineStartedOn : settings.routine_started_on ?? null,
+  };
+  await persistSettings(userId, next);
+  void Promise.resolve(pushProgramSnapshotToCloud(userId, next)).catch(() => {});
 }
 
 /** Ubah konfigurasi Sprint Liburan 38 Hari / ambang Rem Snowball / batas review Healing. */
@@ -1104,11 +1147,6 @@ async function loadProgramLogsRaw(userId: string): Promise<ProgramLogEntry[]> {
   }
 }
 
-async function loadProgramLogs(): Promise<ProgramLogEntry[]> {
-  await syncProgramFromCloud();
-  return loadProgramLogsRaw(getActiveUserId());
-}
-
 function compute7dAccuracy(logs: ProgramLogEntry[], day: string): { pct: number | null; reviewedTotal: number } {
   const cutoff = addDaysISO(day, -6);
   let weightedSum = 0;
@@ -1135,10 +1173,12 @@ function compute7dAccuracy(logs: ProgramLogEntry[], day: string): { pct: number 
  */
 export async function getProgramTransparency(date?: string): Promise<ProgramTransparencyData> {
   const day = date || todayISO();
+  await syncProgramFromCloud();
+  const userId = getActiveUserId();
   const [settings, progress, logs] = await Promise.all([
     loadSettings(),
-    loadAllProgress(),
-    loadProgramLogs(),
+    loadAllProgressRaw(userId),
+    loadProgramLogsRaw(userId),
   ]);
 
   const sprint = normalizeHolidaySprint(settings.holiday_sprint);
@@ -1168,20 +1208,26 @@ export async function getProgramTransparency(date?: string): Promise<ProgramTran
     logsByDate.set(log.log_date, list);
   }
 
-  // Tentukan rentang tanggal (dari program_started_on atau tanggal log paling awal, maks 60 hari)
-  const earliestCandidates: string[] = [];
-  if (settings.program_started_on) earliestCandidates.push(settings.program_started_on);
-  for (const d of wordsByDate.keys()) earliestCandidates.push(d);
-  for (const d of logsByDate.keys()) earliestCandidates.push(d);
-  earliestCandidates.sort();
-
+  // Rentang tanggal menghormati program_started_on sebagai batas awal (agar tanggal sebelum mulai tidak muncul sebagai bolos)
   const minWindow = addDaysISO(day, -59);
-  const startDate =
-    earliestCandidates.length > 0
-      ? earliestCandidates[0] < minWindow
-        ? minWindow
-        : earliestCandidates[0]
-      : day;
+  let startDate: string;
+  if (settings.program_started_on) {
+    startDate = settings.program_started_on < minWindow ? minWindow : settings.program_started_on;
+  } else {
+    const earliestCandidates: string[] = [];
+    for (const d of wordsByDate.keys()) earliestCandidates.push(d);
+    for (const d of logsByDate.keys()) earliestCandidates.push(d);
+    earliestCandidates.sort();
+    startDate =
+      earliestCandidates.length > 0
+        ? earliestCandidates[0] < minWindow
+          ? minWindow
+          : earliestCandidates[0]
+        : day;
+  }
+  if (startDate > day) startDate = day;
+
+  const routineStart = settings.routine_started_on || null;
 
   const days: DailyHistoryDay[] = [];
   let activeDaysCount = 0;
@@ -1220,6 +1266,8 @@ export async function getProgramTransparency(date?: string): Promise<ProgramTran
       activeDaysCount++;
     } else if (cursor === day) {
       status = 'today_pending';
+    } else if (routineStart && cursor < routineStart) {
+      status = 'warmup';
     } else {
       status = 'missed';
       missedDaysCount++;
@@ -1240,11 +1288,116 @@ export async function getProgramTransparency(date?: string): Promise<ProgramTran
     guard++;
   }
 
+  // Kelompokkan kosakata ke dalam kantong Ulasan Mingguan (ditambatkan ke routine_started_on atau startDate)
+  const weekAnchor = routineStart && routineStart >= startDate ? routineStart : startDate;
+  const weekMap = new Map<
+    string,
+    {
+      id: string;
+      label: string;
+      startDate: string;
+      endDate: string;
+      isWarmup: boolean;
+      activeDays: number;
+      totalDaysInRange: number;
+      words: TrackedWordEntry[];
+      seenIds: Set<string>;
+      order: number;
+    }
+  >();
+
+  // Urutkan kronologis agar daftar kata di dalam minggu rapi dari hari pertama ke terakhir
+  for (const d of [...days].reverse()) {
+    let bucketKey: string;
+    let label: string;
+    let bStart: string;
+    let bEnd: string;
+    let isWarmup = false;
+    let order = 0;
+
+    if (routineStart && d.date < weekAnchor) {
+      bucketKey = 'warmup';
+      label = 'Masa Uji Coba (Pra-Rutin)';
+      bStart = startDate;
+      bEnd = addDaysISO(weekAnchor, -1);
+      isWarmup = true;
+      order = -1;
+    } else {
+      const diff = Math.max(0, daysBetweenISO(weekAnchor, d.date));
+      const wkIdx = Math.floor(diff / 7);
+      bucketKey = `week_${wkIdx + 1}`;
+      label = `Minggu ${wkIdx + 1}`;
+      bStart = addDaysISO(weekAnchor, wkIdx * 7);
+      const rawEnd = addDaysISO(bStart, 6);
+      bEnd = rawEnd > day ? day : rawEnd;
+      order = wkIdx + 1;
+    }
+
+    let bucket = weekMap.get(bucketKey);
+    if (!bucket) {
+      bucket = {
+        id: bucketKey,
+        label,
+        startDate: bStart,
+        endDate: bEnd,
+        isWarmup,
+        activeDays: 0,
+        totalDaysInRange: 0,
+        words: [],
+        seenIds: new Set(),
+        order,
+      };
+      weekMap.set(bucketKey, bucket);
+    }
+
+    bucket.totalDaysInRange++;
+    if (d.status === 'active' || d.status === 'healing') {
+      bucket.activeDays++;
+    }
+    for (const entry of d.learnedWords) {
+      if (!bucket.seenIds.has(entry.word.id)) {
+        bucket.seenIds.add(entry.word.id);
+        bucket.words.push(entry);
+      }
+    }
+  }
+
+  const weeks: WeeklyReviewBucket[] = Array.from(weekMap.values())
+    .sort((a, b) => {
+      if (a.isWarmup !== b.isWarmup) return a.isWarmup ? 1 : -1;
+      return b.order - a.order;
+    })
+    .map((b) => ({
+      id: b.id,
+      label: b.label,
+      startDate: b.startDate,
+      endDate: b.endDate,
+      isWarmup: b.isWarmup,
+      activeDays: b.activeDays,
+      totalDaysInRange: b.totalDaysInRange,
+      words: b.words,
+      weakWordsCount: b.words.filter(
+        (e) =>
+          e.progress.lapses > 0 ||
+          e.progress.stage === 'new' ||
+          e.progress.stage === 'recognition' ||
+          e.progress.stage === 'recall'
+      ).length,
+      masteredOrProductionCount: b.words.filter(
+        (e) =>
+          e.progress.due_date === GRADUATED_DUE ||
+          e.progress.stage === 'mastery' ||
+          e.progress.stage === 'production'
+      ).length,
+    }));
+
   const acc7d = compute7dAccuracy(logs, day);
 
   return {
     startedOn: settings.program_started_on,
+    routineStartedOn: routineStart,
     days,
+    weeks,
     activeDaysCount,
     healingDaysCount,
     missedDaysCount,
@@ -1258,11 +1411,13 @@ export async function getProgramTransparency(date?: string): Promise<ProgramTran
 
 export async function getProgramSummary(date?: string): Promise<ProgramSummary> {
   const day = date || todayISO();
+  await syncProgramFromCloud();
+  const userId = getActiveUserId();
   const [settings, progress, curriculum, logs] = await Promise.all([
     loadSettings(),
-    loadAllProgress(),
+    loadAllProgressRaw(userId),
     Promise.resolve(getCurriculumOrder()),
-    loadProgramLogs(),
+    loadProgramLogsRaw(userId),
   ]);
 
   const sprint = normalizeHolidaySprint(settings.holiday_sprint);

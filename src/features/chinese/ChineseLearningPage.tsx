@@ -16,6 +16,7 @@ import {
   Target,
   GraduationCap,
   Shapes,
+  Library,
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -32,6 +33,9 @@ const RadicalExplorerView = lazy(() =>
 );
 const ClassifierHubView = lazy(() =>
   import('./classifiers/ClassifierHubView').then((m) => ({ default: m.ClassifierHubView }))
+);
+const TextbookHubView = lazy(() =>
+  import('./books/TextbookHubView').then((m) => ({ default: m.TextbookHubView }))
 );
 const PassiveListeningView = lazy(() =>
   import('./passive/PassiveListeningView').then((m) => ({ default: m.PassiveListeningView }))
@@ -61,6 +65,7 @@ import {
   migrateLocalDataToSupabase,
 } from '@/services/sync/syncService';
 import { syncProgramFromCloud } from '@/services/chinese/program/programService';
+import { loadTextbookProgress } from '@/services/chinese/books/bookProgress';
 
 interface ChineseLearningPageProps {
   onOpenVocabWord?: (hanzi: string) => void;
@@ -68,7 +73,7 @@ interface ChineseLearningPageProps {
 
 export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProps = {}) {
   const [, setLangTick] = useState(0);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'program' | 'tryout' | 'decks' | 'learned' | 'radicals' | 'classifiers' | 'passive' | 'games'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'program' | 'books' | 'tryout' | 'decks' | 'learned' | 'radicals' | 'classifiers' | 'passive' | 'games'>('dashboard');
   const [tryoutPresetLevel, setTryoutPresetLevel] = useState<TryoutLevel>(2);
 
   // Deep-link dari Program Harian ke Arena (dengan pool kata due).
@@ -135,6 +140,7 @@ export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProp
       await migrateLocalDataToSupabase();
       const pullRes = await manualFullPullWithCooldown();
       await syncProgramFromCloud(true);
+      await loadTextbookProgress(true);
       await loadData();
       setSyncNotice(pullRes.message || 'Sinkronisasi Cloud Berhasil!');
       setTimeout(() => setSyncNotice(null), 5000);
@@ -242,6 +248,18 @@ export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProp
         >
           <Target className="w-3.5 h-3.5" />
           Program Harian
+        </button>
+
+        <button
+          onClick={() => setActiveTab('books')}
+          className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 border ${
+            activeTab === 'books'
+              ? 'bg-[#E11D48] text-white border-[#BE123C] shadow-sm'
+              : 'text-zinc-700 dark:text-zinc-300 bg-white dark:bg-[#151E32] border-zinc-200 dark:border-[#24324E] hover:bg-zinc-50 dark:hover:bg-[#1C2742]'
+          }`}
+        >
+          <Library className="w-3.5 h-3.5" />
+          Buku Kuliah
         </button>
 
         <button
@@ -528,6 +546,17 @@ export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProp
                   </button>
 
                   <button
+                    onClick={() => setActiveTab('books')}
+                    className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-100 dark:border-zinc-800 hover:bg-rose-50/60 dark:hover:bg-rose-950/20 text-xs font-semibold text-zinc-700 dark:text-zinc-300 transition-all cursor-pointer group"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Library className="w-4 h-4 text-[#C0392B]" />
+                      Buku Kuliah (Xin Gainian 1 · 434 Kata)
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-[#C0392B]" />
+                  </button>
+
+                  <button
                     onClick={() => setActiveTab('classifiers')}
                     className="w-full flex items-center justify-between p-3 rounded-xl border border-zinc-100 dark:border-zinc-800 hover:bg-rose-50/60 dark:hover:bg-rose-950/20 text-xs font-semibold text-zinc-700 dark:text-zinc-300 transition-all cursor-pointer group"
                   >
@@ -620,6 +649,9 @@ export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProp
             onOpenVocabWord={onOpenVocabWord}
           />
         )}
+
+        {/* 1b-2. BUKU KULIAH TAB (Terpisah dari Program Harian) */}
+        {activeTab === 'books' && <TextbookHubView />}
 
         {/* 1c. SIMULASI MINI-TRYOUT HSK TAB */}
         {activeTab === 'tryout' && (
