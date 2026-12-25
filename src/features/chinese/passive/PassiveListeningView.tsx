@@ -29,7 +29,7 @@ import {
 } from '@/services/chinese/passiveLearningService';
 
 const MODES: { id: PassiveMode; label: string; desc: string; icon: typeof Waves }[] = [
-  { id: 'flow', label: 'Aliran Kata', desc: 'Kata (2×) → arti. Untuk pemanasan Dan familiarisasi.', icon: Waves },
+  { id: 'flow', label: 'Aliran Kata', desc: 'Kata (2×) → arti. Untuk pemanasan dan familiarisasi.', icon: Waves },
   { id: 'recall', label: 'Latihan Ingat', desc: 'Kata → jeda untuk mengingat → arti. Priming memori aktif-pasif.', icon: Brain },
   { id: 'sentence', label: 'Dalam Kalimat', desc: 'Kata → contoh kalimat → arti. Konteks pemakaian nyata.', icon: BookOpenText },
 ];

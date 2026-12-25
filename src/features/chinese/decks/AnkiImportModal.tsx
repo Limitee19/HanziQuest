@@ -142,7 +142,7 @@ export function AnkiImportModal({ isOpen, onClose, onImportSuccess }: AnkiImport
                 </span>
               </h3>
               <p className="text-[11px] sm:text-xs text-zinc-500">
-                Impor deck flashcard Anki lengkap dengan audio Dan gambar.
+                Impor deck flashcard Anki lengkap dengan audio dan gambar.
               </p>
             </div>
           </div>

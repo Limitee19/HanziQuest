@@ -366,7 +366,7 @@ export function HanziWritingCanvas({
           {tutorialDone ? (
             <>
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              Semua {totalStrokes} goresan benar urutan Dan arahnya! Uji lagi di Latihan Bebas.
+              Semua {totalStrokes} goresan benar urutan dan arahnya! Uji lagi di Latihan Bebas.
             </>
           ) : strokeFeedback === 'wrong' ? (
             <>

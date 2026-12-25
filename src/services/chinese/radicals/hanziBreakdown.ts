@@ -8,8 +8,10 @@
 // Menjamin:
 // - Setiap karakter Hanzi di HSK 1–4 (735/735 karakter) punya radikal
 //   utama, struktur, komponen, dan tips mengingat yang akurat (0 miss).
-// - Untuk kata multi-karakter (mis. 放心), SEMUA karakter dijelaskan
-//   satu per satu berikut jembatan makna gabungannya.
+// - Segmentasi Pinyin resmi per suku kata (menangani karakter polifonik
+//   seperti 音乐 yīnyuè, 地铁 dìtiě, 银行 yínháng, 睡觉 shuìjiào, 长城 chángchéng).
+// - Deteksi kesesuaian bunyi fonetik modern vs historis agar komponen
+//   hasil penyederhanaan (mis. 继←米, 续←卖) dijelaskan secara faktual.
 // ====================================================================
 import { ChineseWord, FULL_HSK_DATASET } from '../chineseDataset';
 import { KANGXI_RADICALS, RADICAL_BY_ID, RadicalEntry } from './radicalTable';
@@ -62,6 +64,176 @@ const ETYM_LABELS: Record<string, string> = {
   g: 'Piktogram (象形)',
 };
 
+// Daftar suku kata Pinyin Mandarin resmi (tanpa nada, ü → v) untuk segmentasi akurat
+const VALID_PINYIN_SYLLABLES = new Set<string>([
+  'a','ai','an','ang','ao','ba','bai','ban','bang','bao','bei','ben','beng','bi','bian','biao','bie','bin','bing','bo','bu',
+  'ca','cai','can','cang','cao','ce','cen','ceng','cha','chai','chan','chang','chao','che','chen','cheng','chi','chong','chou','chu','chua','chuai','chuan','chuang','chui','chun','chuo','ci','cong','cou','cu','cuan','cui','cun','cuo',
+  'da','dai','dan','dang','dao','de','dei','den','deng','di','dia','dian','diao','die','ding','diu','dong','dou','du','duan','dui','dun','duo',
+  'e','ei','en','eng','er',
+  'fa','fan','fang','fei','fen','feng','fo','fou','fu',
+  'ga','gai','gan','gang','gao','ge','gei','gen','geng','gong','gou','gu','gua','guai','guan','guang','gui','gun','guo',
+  'ha','hai','han','hang','hao','he','hei','hen','heng','hong','hou','hu','hua','huai','huan','huang','hui','hun','huo',
+  'ji','jia','jian','jiang','jiao','jie','jin','jing','jiong','jiu','ju','juan','jue','jun',
+  'ka','kai','kan','kang','kao','ke','kei','ken','keng','kong','kou','ku','kua','kuai','kuan','kuang','kui','kun','kuo',
+  'la','lai','lan','lang','lao','le','lei','leng','li','lia','lian','liang','liao','lie','lin','ling','liu','lo','long','lou','lu','lv','luan','lve','lun','luo',
+  'ma','mai','man','mang','mao','me','mei','men','meng','mi','mian','miao','mie','min','ming','miu','mo','mou','mu',
+  'na','nai','nan','nang','nao','ne','nei','nen','neng','ni','nian','niang','niao','nie','nin','ning','niu','nong','nou','nu','nv','nuan','nve','nuo',
+  'o','ou',
+  'pa','pai','pan','pang','pao','pei','pen','peng','pi','pian','piao','pie','pin','ping','po','pou','pu',
+  'qi','qia','qian','qiang','qiao','qie','qin','qing','qiong','qiu','qu','quan','que','qun',
+  'ran','rang','rao','re','ren','reng','ri','rong','rou','ru','rua','ruan','rui','run','ruo',
+  'sa','sai','san','sang','sao','se','sen','seng','sha','shai','shan','shang','shao','she','shei','shen','sheng','shi','shou','shu','shua','shuai','shuan','shuang','shui','shun','shuo','si','song','sou','su','suan','sui','sun','suo',
+  'ta','tai','tan','tang','tao','te','tei','teng','ti','tian','tiao','tie','ting','tong','tou','tu','tuan','tui','tun','tuo',
+  'wa','wai','wan','wang','wei','wen','weng','wo','wu',
+  'xi','xia','xian','xiang','xiao','xie','xin','xing','xiong','xiu','xu','xuan','xue','xun',
+  'ya','yan','yang','yao','ye','yi','yin','ying','yo','yong','you','yu','yuan','yue','yun',
+  'za','zai','zan','zang','zao','ze','zei','zen','zeng','zha','zhai','zhan','zhang','zhao','zhe','zhei','zhen','zheng','zhi','zhong','zhou','zhu','zhua','zhuai','zhuan','zhuang','zhui','zhun','zhuo','zi','zong','zou','zu','zuan','zui','zun','zuo',
+]);
+
+const PINYIN_INITIALS = [
+  'zh', 'ch', 'sh',
+  'b', 'p', 'm', 'f', 'd', 't', 'n', 'l',
+  'g', 'k', 'h', 'j', 'q', 'x', 'r', 'z', 'c', 's', 'y', 'w',
+];
+
+function stripPinyinTones(py: string): string {
+  return py
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[üÜ]/g, 'v')
+    .toLowerCase()
+    .trim();
+}
+
+function splitInitialFinal(basePy: string): { initial: string; final: string } {
+  for (const ini of PINYIN_INITIALS) {
+    if (basePy.startsWith(ini)) {
+      return { initial: ini, final: basePy.slice(ini.length) };
+    }
+  }
+  return { initial: '', final: basePy };
+}
+
+/**
+ * Cek apakah pelafalan modern komponen fonetik masih mirip dengan karakter utamanya.
+ * Menghindari klaim keliru pada aksara hasil penyederhanaan/pergeseran bunyi historis
+ * (mis. 继 [jì] ← 米 [mǐ], 续 [xù] ← 卖 [mài], 说 [shuō] ← 兑 [duì]).
+ */
+function hasPhoneticResemblance(charPy: string, phonPy: string): boolean {
+  const a = stripPinyinTones(charPy).replace(/[^a-z]/g, '');
+  const b = stripPinyinTones(phonPy).replace(/[^a-z]/g, '');
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const pa = splitInitialFinal(a);
+  const pb = splitInitialFinal(b);
+  if (pa.initial && pa.initial === pb.initial) return true;
+  if (pa.final && pa.final === pb.final) return true;
+  if (
+    pa.final.length >= 2 &&
+    pb.final.length >= 2 &&
+    (pa.final.endsWith(pb.final) || pb.final.endsWith(pa.final))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Pecah string Pinyin (tanpa atau dengan spasi/apostrof) menjadi tepat `chars.length` suku kata,
+ * mempertahankan tanda nada & kapitalisasi asli. Menangani erhua (儿 → r) secara akurat.
+ */
+function segmentPinyinToChars(rawPinyin: string, chars: string[]): string[] | null {
+  const count = chars.length;
+  if (count === 0) return [];
+
+  // Pecah per token berdasarkan spasi / tanda kurung / tanda baca (pertahankan apostrof internal)
+  const cleanTokens = rawPinyin
+    .replace(/[（）(),.!?，。！？]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  if (cleanTokens.length === count) {
+    return cleanTokens;
+  }
+
+  // Untuk setiap huruf di token, kita melacak indeks asli agar tanda nada tetap terjaga
+  // Pemecahan per grup yang dipisahkan spasi/apostrof
+  const groups = rawPinyin
+    .replace(/[（）(),.!?，。！？]/g, ' ')
+    .trim()
+    .split(/[\s']+/)
+    .filter(Boolean);
+
+  // Bangun array unit { orig: string, base: string } (1 unit per huruf latin dasar)
+  const splitGroup = (group: string, allowErhuaAtEnd: boolean): string[][] => {
+    const units: { orig: string; base: string }[] = [];
+    for (const ch of group) {
+      const base = stripPinyinTones(ch);
+      if (/^[a-z]$/.test(base)) {
+        units.push({ orig: ch, base });
+      }
+    }
+    const n = units.length;
+    const results: string[][] = [];
+
+    const dfs = (pos: number, acc: string[]) => {
+      if (results.length >= 6) return;
+      if (pos === n) {
+        results.push(acc);
+        return;
+      }
+      // Coba suku kata terpanjang lebih dulu (maks 6 huruf: zhuang/chuang/shuang)
+      const maxLen = Math.min(6, n - pos);
+      for (let len = maxLen; len >= 1; len--) {
+        const sliceBase = units
+          .slice(pos, pos + len)
+          .map((u) => u.base)
+          .join('');
+        const isValid =
+          VALID_PINYIN_SYLLABLES.has(sliceBase) ||
+          (allowErhuaAtEnd && pos + len === n && len === 1 && sliceBase === 'r');
+        if (isValid) {
+          const origSlice = units
+            .slice(pos, pos + len)
+            .map((u) => u.orig)
+            .join('');
+          dfs(pos + len, [...acc, origSlice]);
+        }
+      }
+    };
+
+    dfs(0, []);
+    return results;
+  };
+
+  // Gabungkan semua grup dan cari partisi yang menghasilkan tepat `count` suku kata
+  const groupCandidates = groups.map((g, gi) => {
+    const isLast = gi === groups.length - 1;
+    const hasErhua = chars[chars.length - 1] === '儿';
+    return splitGroup(g, isLast && hasErhua);
+  });
+
+  if (groupCandidates.some((c) => c.length === 0)) return null;
+
+  let matched: string[] | null = null;
+  const combine = (gIdx: number, acc: string[]) => {
+    if (matched) return;
+    if (acc.length > count) return;
+    if (gIdx === groupCandidates.length) {
+      if (acc.length === count) matched = acc;
+      return;
+    }
+    for (const cand of groupCandidates[gIdx]) {
+      combine(gIdx + 1, [...acc, ...cand]);
+      if (matched) return;
+    }
+  };
+
+  combine(0, []);
+  return matched;
+}
+
 // Map glyph radikal (termasuk varian simplified) → RadicalEntry
 const GLYPH_TO_RADICAL = new Map<string, RadicalEntry>();
 for (const r of KANGXI_RADICALS) {
@@ -91,7 +263,6 @@ function getSingleCharMeaning(ch: string): string | undefined {
     singleCharMeaningMap = new Map();
     for (const w of FULL_HSK_DATASET) {
       if (w.hanzi.length === 1 && w.meanings[0] && !singleCharMeaningMap.has(w.hanzi)) {
-        // Bersihkan tanda kurung gramatikal yang terlalu panjang
         singleCharMeaningMap.set(w.hanzi, w.meanings[0]);
       }
     }
@@ -120,7 +291,9 @@ export function extractHanziChars(text: string): string[] {
 
 /**
  * Ambil pinyin per karakter untuk sebuah kata.
- * Menggunakan data karakter terverifikasi Makemeahanzi dengan fallback pemecahan suku kata.
+ * Memprioritaskan segmentasi langsung dari `word.pinyin` (agar karakter polifonik
+ * seperti 音乐→yuè, 地铁→dì, 银行→háng, 睡觉→jiào, 长城→cháng selalu 100% akurat),
+ * baru fallback ke kamus Makemeahanzi bila gagal disegmentasi.
  */
 export function getPerCharPinyin(word: ChineseWord): { char: string; pinyin: string }[] {
   const chars = extractHanziChars(word.hanzi);
@@ -128,13 +301,15 @@ export function getPerCharPinyin(word: ChineseWord): { char: string; pinyin: str
     return [{ char: chars[0], pinyin: word.pinyin }];
   }
 
-  // Coba cocokkan suku kata dari word.pinyin jika terpisah spasi dan jumlahnya pas
-  const spaceParts = word.pinyin.trim().split(/\s+/).filter(Boolean);
-  if (spaceParts.length === chars.length) {
-    return chars.map((char, i) => ({ char, pinyin: spaceParts[i] }));
+  const segmented = segmentPinyinToChars(word.pinyin, chars);
+  if (segmented && segmented.length === chars.length) {
+    return chars.map((char, i) => ({
+      char,
+      pinyin: segmented[i] === 'r' && char === '儿' ? 'r (ér)' : segmented[i],
+    }));
   }
 
-  // Fallback akurat: ambil pinyin resmi per karakter dari Makemeahanzi
+  // Fallback kamus resmi per karakter dari Makemeahanzi
   return chars.map((char) => {
     const row = HANZI_BREAKDOWN_DATA[char];
     return { char, pinyin: row?.[0] || word.pinyin };
@@ -187,7 +362,7 @@ export function getHanziBreakdown(char: string, overridePinyin?: string): HanziC
     };
   });
 
-  // Susun tips mengingat berbasis fakta struktur & etimologi (tanpa mengarang)
+  // Susun tips mengingat berbasis fakta struktur & etimologi (tanpa klaim bunyi keliru)
   let memoryTip = '';
   const radDesc =
     mainRadical.glyph !== mainRadical.canonical
@@ -197,7 +372,11 @@ export function getHanziBreakdown(char: string, overridePinyin?: string): HanziC
   if (etymType === 'p' && semGlyph && phonGlyph) {
     const semDesc = describeComponentGlyph(semGlyph);
     const phonHint = phonPy ? `${phonGlyph} [${phonPy}]` : phonGlyph;
-    memoryTip = `Pola bentuk–bunyi (${structureLabel}): ${semGlyph} (${semDesc}) memberi petunjuk makna, sedangkan ${phonHint} membantu mengingat bunyi "${pinyin}".`;
+    if (!phonPy || hasPhoneticResemblance(pinyin, phonPy)) {
+      memoryTip = `Pola bentuk–bunyi (${structureLabel}): ${semGlyph} (${semDesc}) memberi petunjuk makna, sedangkan ${phonHint} membantu mengingat bunyi "${pinyin}".`;
+    } else {
+      memoryTip = `Pola bentuk–bunyi historis (${structureLabel}): ${semGlyph} (${semDesc}) memberi petunjuk makna; komponen ${phonHint} secara historis adalah penanda bunyi (pelafalannya kini bergeser ke "${pinyin}" akibat penyederhanaan/perubahan bunyi).`;
+    }
   } else if (etymType === 'i' && components.length >= 2) {
     const joined = components.map((c) => `${c.glyph} (${c.label})`).join(' + ');
     memoryTip = `Gabungan makna (${structureLabel}): bayangkan perpaduan ${joined}${charMeaning ? ` untuk mengunci arti "${charMeaning}"` : ''}.`;

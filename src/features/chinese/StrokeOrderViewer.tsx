@@ -76,7 +76,9 @@ function useDarkMode(): boolean {
 }
 
 export function StrokeOrderViewer({ character, pinyin, meaning }: StrokeOrderViewerProps) {
-  const { strokeData, loading } = useOfficialStrokeData(character, { pinyin, meaning });
+  const { strokeData: rawStrokeData, loading } = useOfficialStrokeData(character, { pinyin, meaning });
+  // Pengaman defensif: pastikan SVG yang dirender selalu cocok dengan `character` saat ini
+  const strokeData = rawStrokeData && rawStrokeData.character === character ? rawStrokeData : null;
   const [step, setStep] = useState<number>(0); // 0 = kosong; k = goresan 1..k tergambar
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const dark = useDarkMode();
@@ -259,7 +261,7 @@ export function StrokeOrderViewer({ character, pinyin, meaning }: StrokeOrderVie
       {/* Keterangan legenda */}
       <p className="text-center text-[11px] text-zinc-500 dark:text-zinc-400 -mt-1">
         <span className="inline-block w-2 h-2 rounded-full bg-red-500 mr-1 align-middle" />
-        Merah = jalur Dan arah penarikan goresan resmi
+        Merah = jalur dan arah penarikan goresan resmi
       </p>
 
       {/* Animation Dan Step Control Buttons */}

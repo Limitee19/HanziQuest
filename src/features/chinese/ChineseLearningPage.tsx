@@ -243,7 +243,7 @@ export function ChineseLearningPage({ onOpenVocabWord }: ChineseLearningPageProp
             disabled={isSyncing}
             variant="outline"
             className="text-xs cursor-pointer"
-            title="Sinkronkan kartu Dan deck dengan Supabase Cloud (Desktop Dan Mobile)"
+            title="Sinkronkan kartu dan deck dengan Supabase Cloud (Desktop dan Mobile)"
           >
             <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${isSyncing ? 'animate-spin' : ''}`} />
             {isSyncing ? 'Sinkron…' : 'Sinkron Cloud'}

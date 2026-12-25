@@ -57,7 +57,8 @@ let manifest: HanziManifest | null = null;
 let manifestPromise: Promise<HanziManifest | null> | null = null;
 const hanziChunks = new Map<string, Record<string, ResidentHanziData>>();
 const audioChunks = new Map<string, Record<string, string>>();
-const hanziPending = new Map<string, Promise<ResidentHanziData | null>>();
+const hanziChunkPending = new Map<string, Promise<Record<string, ResidentHanziData> | null>>();
+const audioChunkPending = new Map<string, Promise<Record<string, string> | null>>();
 const convertedCache = new Map<string, HanziStrokeData | null>();
 
 async function fetchJson<T>(url: string): Promise<T | null> {
@@ -95,29 +96,52 @@ export function hanziAssetsStats(): { characters: number; audioTexts: number } {
 async function loadHanziChunk(file: string): Promise<Record<string, ResidentHanziData> | null> {
   const cached = hanziChunks.get(file);
   if (cached) return cached;
-  const loaded = await fetchJson<Record<string, ResidentHanziData>>(`${BASE}hanzi/${file}`);
-  if (loaded) hanziChunks.set(file, loaded);
-  return loaded;
+  let pending = hanziChunkPending.get(file);
+  if (!pending) {
+    pending = fetchJson<Record<string, ResidentHanziData>>(`${BASE}hanzi/${file}`)
+      .then((loaded) => {
+        if (loaded) hanziChunks.set(file, loaded);
+        return loaded;
+      })
+      .finally(() => {
+        hanziChunkPending.delete(file);
+      });
+    hanziChunkPending.set(file, pending);
+  }
+  return pending;
+}
+
+async function loadAudioChunk(file: string): Promise<Record<string, string> | null> {
+  const cached = audioChunks.get(file);
+  if (cached) return cached;
+  let pending = audioChunkPending.get(file);
+  if (!pending) {
+    pending = fetchJson<Record<string, string>>(`${BASE}hanzi/${file}`)
+      .then((loaded) => {
+        if (loaded) audioChunks.set(file, loaded);
+        return loaded;
+      })
+      .finally(() => {
+        audioChunkPending.delete(file);
+      });
+    audioChunkPending.set(file, pending);
+  }
+  return pending;
 }
 
 /**
  * Data mentah resmi per karakter (outline + median, koordinat asli).
- * Mengunduh bucket-nya bila belum ada.
+ * Mengunduh bucket-nya bila belum ada (aman untuk pemanggilan paralel
+ * dua karakter berbeda yang berada di bucket JSON yang sama).
  */
 export async function getResidentHanzi(ch: string): Promise<ResidentHanziData | null> {
   await ensureHanziAssets();
   const file = manifest?.hanzi[ch];
   if (!file) return null;
-  // Cek chunk yang sudah dimuat
-  for (const chunk of hanziChunks.values()) {
-    if (chunk[ch]) return chunk[ch];
-  }
-  let p = hanziPending.get(file);
-  if (!p) {
-    p = loadHanziChunk(file).then((c) => c?.[ch] ?? null);
-    hanziPending.set(file, p);
-  }
-  return p;
+  const cached = hanziChunks.get(file);
+  if (cached) return cached[ch] ?? null;
+  const chunk = await loadHanziChunk(file);
+  return chunk?.[ch] ?? null;
 }
 
 /** Ambil audio MP3 (data URL) untuk sebuah teks persis, bila tersedia offline. */
@@ -125,14 +149,7 @@ export async function getAudioDataUrl(text: string): Promise<string | null> {
   await ensureHanziAssets();
   const file = manifest?.audio[text];
   if (!file) return null;
-  let chunk = audioChunks.get(file);
-  if (!chunk) {
-    const loaded = await fetchJson<Record<string, string>>(`${BASE}hanzi/${file}`);
-    if (loaded) {
-      audioChunks.set(file, loaded);
-      chunk = loaded;
-    }
-  }
+  const chunk = await loadAudioChunk(file);
   return chunk?.[text] ?? null;
 }
 
