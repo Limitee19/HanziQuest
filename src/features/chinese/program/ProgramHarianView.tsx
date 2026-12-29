@@ -16,7 +16,6 @@ import {
   Ear,
   FastForward,
   Flame,
-  Gamepad2,
   Lightbulb,
   Moon,
   Mountain,
@@ -77,8 +76,8 @@ import { ProgramHistoryView } from './ProgramHistoryView';
 type Screen = 'loading' | 'onboarding' | 'ready' | 'session' | 'done';
 
 interface Props {
-  /** Deep-link ke tab Arena (dengan pool kata yang sedang due). */
-  onOpenArena: (gameId: 'memory' | 'timeattack', poolWordIds: string[]) => void;
+  /** Opsional: deep-link ke tab Arena (dipertahankan untuk kompatibilitas). */
+  onOpenArena?: (gameId: 'memory' | 'timeattack', poolWordIds: string[]) => void;
   /** Deep-link ke tab Simulasi HSK dengan level terpilih. */
   onOpenTryout?: (level: TryoutLevel) => void;
   /** Deep-link ke tab Gudang Kosakata dan langsung buka popup kata terkait. */
@@ -105,7 +104,7 @@ const STAGE_LABELS: Record<string, string> = {
 
 // ── Komponen utama ──────────────────────────────────────────────────────
 
-export function ProgramHarianView({ onOpenArena, onOpenTryout, onOpenVocabWord }: Props) {
+export function ProgramHarianView({ onOpenTryout, onOpenVocabWord }: Props) {
   const [screen, setScreen] = useState<Screen>('loading');
   const [summary, setSummary] = useState<ProgramSummary | null>(null);
   const [plan, setPlan] = useState<DailyPlan | null>(null);
@@ -247,7 +246,6 @@ export function ProgramHarianView({ onOpenArena, onOpenTryout, onOpenVocabWord }
     return (
       <SessionView
         plan={plan}
-        onOpenArena={onOpenArena}
         onFinish={finishSession}
         onCancel={async () => {
           await flushProgramSync();
@@ -648,12 +646,10 @@ function OnboardingView({
 
 function SessionView({
   plan,
-  onOpenArena,
   onFinish,
   onCancel,
 }: {
   plan: DailyPlan;
-  onOpenArena: Props['onOpenArena'];
   onFinish: (correct: number, total: number, newCount: number) => void;
   onCancel: () => void;
 }) {
@@ -739,9 +735,7 @@ function SessionView({
         <IntroCard key={index} item={item} sessionDate={plan.date} onNext={() => advance(false)} />
       )}
       {item.kind === 'quiz' && <QuizExercise key={index} item={item} onDone={advance} />}
-      {item.kind === 'mastery' && (
-        <MasteryCard key={index} item={item} dueWordIds={items.map((i) => i.progressId)} onOpenArena={onOpenArena} onDone={advance} />
-      )}
+      {item.kind === 'mastery' && <MasteryExercise key={index} item={item} onDone={advance} />}
       {item.kind === 'production' && <ProductionExercise key={index} item={item} onDone={advance} />}
     </div>
   );
@@ -1124,39 +1118,173 @@ function QuizExercise({
   );
 }
 
-// ── Mastery: perkuat lewat Arena ────────────────────────────────────────
+// ── Mastery (D+7): Uji Penguasaan di Dalam Sesi (Lengkapi Kalimat / Dengar) ──
+// Menggantikan kartu redirect ke Arena sebelumnya agar sesi tidak pernah terputus,
+// ada evaluasi objektif, serta tombol "Tidak Ingat" yang jujur menurunkan SRS ke D+1.
 
-function MasteryCard({
+function MasteryExercise({
   item,
-  dueWordIds,
-  onOpenArena,
   onDone,
 }: {
   item: Extract<SessionItem, { kind: 'mastery' }>;
-  dueWordIds: string[];
-  onOpenArena: Props['onOpenArena'];
   onDone: (correct: boolean) => void;
 }) {
   const { word } = item;
+  const sentence = word.exampleSentences?.[0];
+  const hasCloze = Boolean(sentence && sentence.hanzi.includes(word.hanzi));
+
+  const [question] = useState<QuizQuestion>(() => buildQuiz(word));
+  const [picked, setPicked] = useState<string | null>(null); // optId atau '__forgot__'
+  const playedRef = useRef(false);
+
+  // Mode fallback (dengar & pilih arti): putar audio kata sekali otomatis saat tampil
+  useEffect(() => {
+    if (!hasCloze && !playedRef.current) {
+      playedRef.current = true;
+      speakChineseOnline(word.hanzi).catch(() => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const reveal = picked !== null;
+
+  const handlePick = (optId: string) => {
+    if (reveal) return;
+    setPicked(optId);
+    const isCorrect = optId === word.id;
+    speakChineseOnline(hasCloze && sentence ? sentence.hanzi : word.hanzi).catch(() => undefined);
+    setTimeout(() => onDone(isCorrect), isCorrect ? 850 : 1450);
+  };
+
+  const handleForgot = () => {
+    if (reveal) return;
+    setPicked('__forgot__');
+    speakChineseOnline(hasCloze && sentence ? sentence.hanzi : word.hanzi).catch(() => undefined);
+    setTimeout(() => onDone(false), 1450);
+  };
+
+  // Pecah kalimat contoh menjadi bagian sebelum & sesudah kata target
+  const clozeParts = useMemo(() => {
+    if (!hasCloze || !sentence) return null;
+    const idx = sentence.hanzi.indexOf(word.hanzi);
+    if (idx === -1) return null;
+    return {
+      before: sentence.hanzi.slice(0, idx),
+      after: sentence.hanzi.slice(idx + word.hanzi.length),
+    };
+  }, [hasCloze, sentence, word.hanzi]);
+
   return (
     <Card className="bg-white dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800 shadow-xs">
-      <CardContent className="p-6 space-y-4 text-center">
-        <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300">
-          {STAGE_LABELS.mastery} • waktu main!
-        </span>
-        <div className="text-5xl font-bold text-zinc-900 dark:text-zinc-100">{word.hanzi}</div>
-        <div className="text-sm font-semibold text-blue-600 dark:text-blue-400">{word.pinyin}</div>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto leading-relaxed">
-          Tahap penguatan: mainkan game Arena dengan pool kata yang sedang due — kata masuk
-          otomatis ke permainan.
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-          <Button onClick={() => onOpenArena('memory', dueWordIds)} className="justify-center">
-            <Gamepad2 className="w-4 h-4 mr-1.5" /> Mainkan di Arena
-          </Button>
-          <Button onClick={() => onDone(true)} variant="outline" className="justify-center">
-            <CheckCircle2 className="w-4 h-4 mr-1.5" /> Sudah Hafal
-          </Button>
+      <CardContent className="p-6 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300">
+            {STAGE_LABELS.mastery} • {hasCloze ? 'Lengkapi kalimat' : 'Dengar & pilih arti'}
+          </span>
+          <span className="text-xs text-zinc-400">HSK {word.hskLevel}</span>
+        </div>
+
+        {hasCloze && clozeParts && sentence ? (
+          <div className="text-center py-2 space-y-2.5">
+            <p className="text-[11px] font-medium text-zinc-400">
+              Pilih Hanzi yang tepat untuk melengkapi kalimat berikut
+            </p>
+            <div className="text-2xl sm:text-3xl font-bold text-zinc-900 dark:text-zinc-100 leading-relaxed tracking-wide">
+              <span>{clozeParts.before}</span>
+              <span
+                className={`inline-block mx-1 px-3 py-0.5 rounded-xl border-2 align-baseline transition-colors ${
+                  reveal
+                    ? picked === word.id
+                      ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                      : 'border-amber-500 bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300'
+                    : 'border-dashed border-blue-400 dark:border-blue-500/70 bg-blue-50/40 dark:bg-blue-950/30 text-blue-500 min-w-[3.5rem]'
+                }`}
+              >
+                {reveal ? word.hanzi : '＿＿'}
+              </span>
+              <span>{clozeParts.after}</span>
+            </div>
+            <p className="text-sm font-medium text-zinc-600 dark:text-zinc-300">
+              “{sentence.meaning}”
+            </p>
+            {reveal && (
+              <div className="flex items-center justify-center gap-2 pt-0.5">
+                <span className="text-xs font-mono text-blue-600 dark:text-blue-400">
+                  {sentence.pinyin}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => speakChineseOnline(sentence.hanzi).catch(() => undefined)}
+                  className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 cursor-pointer"
+                  title="Putar ulang kalimat"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="text-center py-3 space-y-2.5">
+            <p className="text-[11px] font-medium text-zinc-400">
+              Dengarkan pelafalan lalu pilih arti yang tepat
+            </p>
+            <button
+              type="button"
+              onClick={() => speakChineseOnline(word.hanzi).catch(() => undefined)}
+              className="mx-auto w-16 h-16 rounded-2xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400 hover:scale-105 transition flex items-center justify-center cursor-pointer"
+              title="Putar ulang audio"
+            >
+              <Ear className="w-7 h-7" />
+            </button>
+            {reveal && (
+              <div className="space-y-0.5">
+                <p className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">{word.hanzi}</p>
+                <p className="text-xs font-mono font-bold text-blue-600 dark:text-blue-400">{word.pinyin}</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {question.options.map((opt) => {
+            const isAnswer = opt.id === word.id;
+            const isPicked = picked === opt.id;
+            let tone =
+              'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-blue-400 active:scale-[0.98]';
+            if (reveal && isAnswer) tone = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40';
+            else if (reveal && isPicked && !isAnswer) tone = 'border-red-500 bg-red-50 dark:bg-red-950/40';
+            else if (reveal) tone = 'opacity-50 border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900';
+
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handlePick(opt.id)}
+                disabled={reveal}
+                className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer disabled:cursor-default ${tone}`}
+              >
+                <span className={hasCloze ? 'text-lg font-bold tracking-wide' : 'text-sm font-semibold'}>
+                  {hasCloze ? opt.hanzi : opt.meaning}
+                </span>
+                {reveal && (isAnswer || isPicked) && (
+                  <span className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    {opt.hanzi} • {opt.pinyin} • {opt.meaning}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            disabled={reveal}
+            onClick={handleForgot}
+            className="text-xs font-bold text-zinc-400 hover:text-rose-500 transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+          >
+            <XCircle className="w-3.5 h-3.5" /> Tidak Ingat (ulang besok)
+          </button>
         </div>
       </CardContent>
     </Card>
